@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Preflop trainer</title>
+<meta name="description" content="Practise which poker hands to raise and which to fold before the flop.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#5c0f26" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#3a0a19" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Preflop">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<style>
+@font-face{font-family:Rokkitt;src:url(fonts/rokkitt.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Figtree;src:url(fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:dark;--bg:#5c0f26;--deep:#3d0818;--felt:#86183a;--line:#b04a68;--ink:#fff6ee;--soft:#f0c9cf;--card:#fffaf2;--black:#22131a;--red:#c8102e;--gold:#ffc93c}
+@media(prefers-color-scheme:dark){:root{--bg:#3a0a19;--deep:#24050f;--felt:#64122c}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main,header{max-width:560px;margin:auto;padding-inline:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px 8px;flex-wrap:wrap}
+h1,h2{font-family:Rokkitt,Georgia,serif;line-height:1.05;margin:0}
+h1{font-size:26px;font-weight:800}h2{font-size:30px;font-weight:700}
+p{margin:0}button,select{font:inherit;color:inherit;min-height:44px;border:0;border-radius:10px;cursor:pointer}
+button{touch-action:manipulation}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+nav{flex:1 1 300px}nav,.seg{display:flex;background:var(--deep);border-radius:12px;padding:3px}
+nav button,.seg button{background:none;padding:0 6px;white-space:nowrap;font-weight:600;font-size:15px;color:var(--soft);flex:1}
+[aria-pressed=true],nav [aria-current=page]{background:var(--ink)!important;color:var(--black)!important}
+.opts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.75fr);gap:8px}
+select{background:var(--deep);padding:0 10px;font-size:16px;width:100%}
+.table{position:relative;height:clamp(270px,43vh,340px);margin:14px 0 8px}
+.felt{position:absolute;inset:22px 14px 30px;border-radius:999px;background:var(--felt);border:9px solid var(--deep);box-shadow:inset 0 0 0 2px var(--line)}
+.seat{position:absolute;transform:translate(-50%,-50%);width:78px;text-align:center;background:var(--deep);border:2px solid var(--line);border-radius:12px;padding:3px 2px;line-height:1.2;font-weight:700;font-size:15px}
+.seat small{display:block;font-weight:500;font-size:13px;color:var(--soft)}
+.seat.out{border-color:transparent;color:var(--soft)}
+.seat.me{background:var(--gold);color:var(--black);border-color:var(--gold)}.seat.me small{color:var(--black)}
+.d{position:absolute;top:-11px;right:-9px;width:23px;height:23px;border-radius:50%;background:var(--ink);color:var(--black);font-size:13px;line-height:23px;font-weight:800}
+.cards{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);display:flex;gap:8px}
+.card{width:78px;height:110px;border-radius:9px;background:var(--card);color:var(--black);position:relative;box-shadow:0 5px 0 rgba(0,0,0,.28);font-family:Rokkitt,Georgia,serif;font-weight:700}
+.card.r{color:var(--red)}.card b{position:absolute;left:8px;top:4px;font-size:44px;line-height:1}
+.card svg{position:absolute;right:8px;bottom:9px;width:42px;height:42px;fill:currentColor}
+.ask{text-align:center;min-height:52px;display:grid;align-content:center}.ask b{font-size:18px}.ask span{color:var(--soft)}
+.act{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.act button,.go{min-height:60px;font-weight:700;font-size:19px;border-radius:14px}
+#fold{background:var(--deep);box-shadow:inset 0 0 0 2px var(--line)}#raise,.go{background:var(--gold);color:var(--black)}
+.go{width:100%;margin-top:12px}
+#res h2 small{font:600 16px Figtree,sans-serif;color:var(--soft)}
+#why{margin-top:6px}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:10px}
+.strip div{text-align:center;border-radius:8px;padding:5px 0;font-weight:700;font-size:15px;line-height:1.2;background:var(--deep);color:var(--soft)}
+.strip small{display:block;font-size:13px;font-weight:500}.strip .on{background:var(--ink);color:var(--black)}.strip .here{outline:3px solid var(--gold)}
+.score{display:flex;justify-content:space-between;color:var(--soft);font-size:15px;padding:12px 0 20px}
+.grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin:12px 0 8px}
+.grid i{font-style:normal;font-weight:600;font-size:clamp(10px,2.9vw,15px);letter-spacing:-.04em;aspect-ratio:1;display:grid;place-items:center;border-radius:4px;background:var(--deep);color:var(--soft)}
+.grid .on{background:var(--ink);color:var(--black)}.grid .at{outline:3px solid var(--gold);z-index:1}
+section{padding-top:14px}section>*+*{margin-top:12px}.note{color:var(--soft);font-size:15px;padding-bottom:20px}a{color:var(--ink)}
+.big{font:800 64px/1 Rokkitt,Georgia,serif}
+.bar{display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:5px 0;font-weight:600}
+.bar span:last-child{text-align:right;font-weight:500;color:var(--soft);font-size:15px}
+.bar u{display:block;height:20px;border-radius:5px;background:var(--deep);overflow:hidden}.bar u i{display:block;height:100%;background:var(--gold)}
+.miss{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.miss div{background:var(--deep);border-radius:10px;padding:8px 12px}.miss b{font:700 22px Rokkitt,serif}.miss small{display:block;font-size:14px;color:var(--soft)}
+.quiet{background:var(--deep);padding:0 16px;font-weight:600}
+</style></head><body>
+<header><h1>Preflop trainer</h1><nav id="nav"><button data-t="play">Practise</button><button data-t="chart">Charts</button><button data-t="prog">Progress</button></nav></header>
+<main>
+<section id="play">
+ <div class="opts"><select id="seatSel" aria-label="Seat to practise"></select>
+ <div class="seg" id="mode"><button data-m="edge">Close calls</button><button data-m="real">Any hand</button></div></div>
+ <div class="table" id="table"></div>
+ <div id="q"><div class="ask"><b id="where"></b><span id="ctx"></span></div>
+ <div class="act"><button id="fold">Fold</button><button id="raise">Raise</button></div></div>
+ <div id="res" aria-live="polite" hidden><h2 id="verdict"></h2><p id="why"></p><div class="strip" id="strip"></div><button class="go" id="next">Next hand</button><div class="grid" id="mini"></div></div>
+ <div class="score"><span id="sess"></span><span id="run"></span></div>
+</section>
+<section id="chart" hidden>
+ <div class="seg" id="cseat"></div><h2 id="ctitle"></h2><p id="cdesc"></p><div class="grid" id="cgrid"></div>
+ <p><b>Light squares raise, dark squares fold.</b> The letters are your two cards, T is a ten. An s means both cards share a suit, an o means they don't.</p>
+ <p class="note">Ranges are for six players, 100 big blinds each, in a cash game, when everyone before you has folded. Solvers sometimes mix raising and folding with a borderline hand; this chart gives one answer for each. Ranges from <a href="https://gtomax.ai/free-poker-rta-charts/">GTO MAX AI</a>.</p>
+</section>
+<section id="prog" hidden>
+ <div id="none"><h2>No hands played yet</h2><p>Your accuracy for each seat and the hands you keep missing will show here.</p><button class="go" id="start">Play a hand</button></div>
+ <div id="some"><div class="big" id="acc"></div><p id="tot"></p><h2 style="margin:22px 0 8px">Accuracy by seat</h2><div id="bars"></div>
+ <h2 style="margin:22px 0 8px">Hands to fix</h2><p id="mtext" style="margin-bottom:10px"></p><div class="miss" id="miss"></div>
+ <p style="margin-top:24px"><button class="quiet" id="reset">Clear my progress</button></p></div>
+ <p class="note" id="sync"></p>
+</section>
+</main>
+<script>
+{
+/*CORE*/
+const R='AKQJT98765432',ALL=['UTG','HJ','CO','BTN','SB','BB'],SEATS=ALL.slice(0,5);
+const NAME={UTG:'Under the gun',HJ:'Hijack',CO:'Cutoff',BTN:'Button',SB:'Small blind',BB:'Big blind'};
+const RANGE={
+ UTG:'22+, ATs+, A5s-A2s, KTs+, QTs+, JTs, T9s, 98s, AJo+, KQo',
+ HJ:'22+, A2s+, K9s+, Q9s+, J9s+, T8s+, 98s, 87s, ATo+, KJo+',
+ CO:'22+, A2s+, K5s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, 54s, A8o+, KTo+, QJo',
+ BTN:'22+, A2s+, K2s+, Q4s+, J6s+, T6s+, 95s+, 85s+, 75s+, 64s+, 54s, A2o+, K8o+, Q9o+, J9o+, T9o, 98o',
+ SB:'22+, A2s+, K2s+, Q4s+, J5s+, T6s+, 96s+, 85s+, 74s+, 64s+, 53s+, 43s, A2o+, K8o+, Q9o+, J9o+, T9o, 98o'};
+const at=(r,c)=>r===c?R[r]+R[c]:r<c?R[r]+R[c]+'s':R[c]+R[r]+'o';
+const HANDS=[];for(let r=0;r<13;r++)for(let c=0;c<13;c++)HANDS.push(at(r,c));
+const combos=h=>h.length<3?6:h[2]==='s'?4:12;
+function expand(s){const out=new Set();for(const t of s.split(', ')){
+ const plus=t.endsWith('+'),[a,b]=t.replace('+','').split('-');
+ if(a.length===2){const i=R.indexOf(a[0]);for(let k=plus?0:i;k<=i;k++)out.add(R[k]+R[k]);continue}
+ const hi=R.indexOf(a[0]),lo=R.indexOf(a[1]),top=plus?hi+1:lo,end=b?R.indexOf(b[1]):lo;
+ for(let k=top;k<=end;k++)out.add(a[0]+R[k]+a[2])}return out}
+const SET={},EDGE={},PCT={};
+for(const s of SEATS){const S=SET[s]=expand(RANGE[s]);PCT[s]=[...S].reduce((n,h)=>n+combos(h),0)/13.26;
+ EDGE[s]=HANDS.filter((h,i)=>{const r=i/13|0,c=i%13,v=S.has(h);return[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].some(([y,x])=>y>=0&&x>=0&&y<13&&x<13&&S.has(at(y,x))!==v)})}
+const WORD={A:'aces',K:'kings',Q:'queens',J:'jacks',T:'tens',9:'nines',8:'eights',7:'sevens',6:'sixes',5:'fives',4:'fours',3:'threes',2:'twos'};
+const say=h=>[h[0],h[1]].map(x=>x==='T'?'10':x).join(h.includes('T')?' ':'')+({s:' suited',o:' offsuit'}[h[2]]||'');
+function why(s,h){
+ const S=SET[s];if(h.length===2)return'Every pocket pair is a raise when nobody has opened before you.';
+ const fam=[];for(let k=R.indexOf(h[0])+1;k<13;k++)fam.push(h[0]+R[k]+h[2]);
+ const kind=(h[2]==='s'?'suited ':'offsuit ')+(R.indexOf(h[0])<4?WORD[h[0]]:WORD[h[0]].replace(/(e)?s$/,h[0]==='6'?'':'$1')+'-high hands'),runs=[];let cur=null;
+ for(const f of fam){if(S.has(f)){if(cur)cur.push(f);else runs.push(cur=[f])}else cur=null}
+ if(!runs.length)return`No ${kind} are strong enough to open from this seat.`;
+ const txt=runs.map((r,i)=>r.length===fam.length?'every one of them':r.length===1?r[0]:i===0&&r[0]===fam[0]?`${r.at(-1)} and better`:`${r[0]} down to ${r.at(-1)}`).join(', plus ');
+ return`With ${kind}, open ${txt} from this seat.`}
+// a record is [times seen, times right, right in a row]; add() joins newer answers onto older ones
+function add(a,b){const o={...a};for(const k in b){const x=o[k]||[0,0,0],y=b[k];o[k]=[x[0]+y[0],x[1]+y[1],y[0]===y[1]?x[2]+y[2]:y[2]]}return o}
+const needs=v=>v[1]<v[0]&&v[2]<2;
+function pick(seat,mode,rec,last){
+ const seats=seat==='all'?SEATS:[seat],rnd=a=>a[Math.random()*a.length|0];
+ for(let n=0;n<20;n++){let s=rnd(seats),h;
+  const due=Object.keys(rec).filter(k=>needs(rec[k])&&seats.includes(k.split('_')[0])&&k!==last);
+  if(mode==='edge'&&due.length&&Math.random()<.25)[s,h]=rnd(due).split('_');
+  else if(mode==='edge'&&Math.random()<.8){const want=Math.random()<.5;h=rnd(EDGE[s].filter(x=>SET[s].has(x)===want))}
+  else{let t=Math.random()*1326;h=HANDS.find(x=>(t-=combos(x))<0)||'AA'}
+  if(s+'_'+h!==last)return[s,h]}
+ return[seats[0],'AA']}
+/*END*/
+const $=i=>document.getElementById(i),LS='preflop-trainer';
+const SUIT=['M12 2C9 7 3 10 3 15a4.6 4.6 0 0 0 8 3l-2 4h6l-2-4a4.6 4.6 0 0 0 8-3c0-5-6-8-9-13z','M12 21C6 16 2 12.500 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4.500-4 8-10 13z','M12 2l8 10-8 10-8-10z','M12 2a4.600 4.600 0 0 0-4 7 4.700 4.700 0 1 0 3 8l-2 5h6l-2-5a4.700 4.700 0 1 0 3-8 4.600 4.600 0 0 0-4-7z'];
+let saved={};try{saved=JSON.parse(localStorage.getItem(LS))||{}}catch{}
+let hands=saved.hands||{},seat=saved.seat||'all',mode=saved.mode||'edge';
+let tab='play',cur=null,cseat='UTG',sess=[0,0],run=0,arm=0;
+const keep=()=>{let ok=true;try{localStorage.setItem(LS,JSON.stringify({hands,seat,mode}))}catch{ok=false}
+ $('sync').textContent=ok?'Progress is saved on this device only.':'This browser is not letting the app save, so progress will be lost when you close it.'};
+const grid=(s,h)=>HANDS.map(x=>`<i class="${SET[s].has(x)?'on':''}${x===h?' at':''}">${x}</i>`).join('');
+const size=s=>s==='SB'?'3':'2.5';
+function deal(){const[s,h]=pick(seat,mode,hands,cur&&cur.s+'_'+cur.h),a=Math.random()*4|0;let b=a;if(h[2]!=='s')b=(a+1+(Math.random()*3|0))%4;cur={s,h,a,b,ans:null};draw()}
+function draw(){
+ const{s,h,a,b,ans}=cur,me=ALL.indexOf(s),P=[[50,89],[13,69],[13,29],[50,8],[87,29],[87,69]];
+ $('table').innerHTML='<div class="felt"></div>'+ALL.map((x,i)=>{const p=P[(i-me+6)%6],t=x===s?'You':i<me?'Folded':x==='SB'?'0.5 in':x==='BB'?'1 in':'To act';
+  return`<div class="seat ${x===s?'me':i<me?'out':''}" style="left:${p[0]}%;top:${p[1]}%">${x}<small>${t}</small>${x==='BTN'?'<span class="d">D</span>':''}</div>`}).join('')+
+  '<div class="cards">'+[[h[0],a],[h[1],b]].map(([r,u])=>`<div class="card ${u===1||u===2?'r':''}" role="img" aria-label="${r==='T'?10:r} of ${['spades','hearts','diamonds','clubs'][u]}"><b>${r==='T'?10:r}</b><svg viewBox="0 0 24 24"><path d="${SUIT[u]}"/></svg></div>`).join('')+'</div>';
+ $('where').textContent=NAME[s];
+ const left=5-me;$('ctx').textContent=(me?'Everyone before you folded. ':'You act first. ')+left+(left>1?' players':' player')+' to act.';
+ $('raise').textContent=`Raise to ${size(s)} BB`;
+ $('q').hidden=ans!==null;$('res').hidden=ans===null;
+ if(ans!==null){const v=SET[s].has(h);$('verdict').textContent=(ans===v?'Correct, ':'Not quite, ')+say(h)+(v?' is a raise':' is a fold');
+  $('why').textContent=why(s,h);
+  $('strip').innerHTML=SEATS.map(x=>`<div class="${SET[x].has(h)?'on':''} ${x===s?'here':''}">${x}<small>${SET[x].has(h)?'Raise':'Fold'}</small></div>`).join('');$('mini').innerHTML=grid(s,h)}
+ $('sess').textContent=sess[0]?`${sess[1]} of ${sess[0]} right this session`:'BB means big blind';$('run').textContent=run>1?run+' in a row':''}
+function answer(x){if(!cur||cur.ans!==null)return;const ok=SET[cur.s].has(cur.h)===x;cur.ans=x;sess[0]++;if(ok)sess[1]++;run=ok?run+1:0;
+ hands=add(hands,{[cur.s+'_'+cur.h]:[1,+ok,+ok]});keep();draw();$('next').focus({preventScroll:true})}
+function next(){deal();scrollTo(0,0)}
+function chart(){$('cseat').innerHTML=SEATS.map(s=>`<button data-s="${s}" aria-pressed="${s===cseat}">${s}</button>`).join('');
+ $('ctitle').textContent=`${NAME[cseat]} raises ${PCT[cseat].toFixed(0)}% of hands`;
+ $('cdesc').textContent={UTG:'First to act with five players behind you, so this is the tightest seat.',HJ:'One seat later, with four players behind you.',CO:'Only the button and the blinds are left.',BTN:'You act last on every later street, so you can open far more hands.',SB:'Only the big blind is left. Make it 3 big blinds, since you play the rest of the hand out of position.'}[cseat];
+ $('cgrid').innerHTML=grid(cseat)}
+function prog(){const r=hands,k=Object.keys(r).filter(x=>r[x][0]),sum=a=>a.reduce((o,x)=>[o[0]+r[x][0],o[1]+r[x][1]],[0,0]),[n,ok]=sum(k);
+ $('none').hidden=n>0;$('some').hidden=!n;if(!n)return;
+ $('acc').textContent=Math.round(ok/n*100)+'%';$('tot').textContent=`${ok} right out of ${n} ${n===1?'hand':'hands'}`;
+ $('bars').innerHTML=SEATS.map(s=>{const[a,b]=sum(k.filter(x=>x.startsWith(s+'_'))),p=a?Math.round(b/a*100):0;return`<div class="bar"><span>${s}</span><u><i style="width:${p}%"></i></u><span>${a?`${p}% of ${a}`:'Not yet'}</span></div>`}).join('');
+ const m=k.filter(x=>needs(r[x])).sort((x,y)=>(r[y][0]-r[y][1])-(r[x][0]-r[x][1]));
+ $('mtext').textContent=m.length?'Close calls brings these back until you get each one right twice in a row.':'Nothing here right now.';
+ $('miss').innerHTML=m.slice(0,12).map(x=>{const[s,h]=x.split('_');if(!SET[s]||!HANDS.includes(h))return'';return`<div><b>${say(h)}</b> ${SET[s].has(h)?'raise':'fold'}<small>${NAME[s]}, missed ${r[x][0]-r[x][1]|0}x</small></div>`}).join('')}
+function show(t){tab=t;for(const x of['play','chart','prog'])$(x).hidden=x!==t;for(const b of $('nav').children)b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');if(t==='chart')chart();if(t==='prog')prog();scrollTo(0,0)}
+function opts(){$('seatSel').value=seat;for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.m===mode)}
+$('seatSel').innerHTML='<option value="all">All seats</option>'+SEATS.map(s=>`<option value="${s}">${NAME[s]}</option>`).join('');
+$('nav').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
+$('seatSel').onchange=e=>{seat=e.target.value;keep();deal()};
+$('mode').onclick=e=>{if(e.target.dataset.m){mode=e.target.dataset.m;keep();opts();deal()}};
+$('cseat').onclick=e=>{if(e.target.dataset.s){cseat=e.target.dataset.s;chart()}};
+$('fold').onclick=()=>answer(false);$('raise').onclick=()=>answer(true);$('next').onclick=next;$('start').onclick=()=>show('play');
+$('reset').onclick=e=>{const b=e.target;if(!arm){arm=setTimeout(()=>{arm=0;b.textContent='Clear my progress'},4000);b.textContent='Tap again to clear everything';return}
+ clearTimeout(arm);arm=0;hands={};keep();b.textContent='Clear my progress';sess=[0,0];run=0;draw();prog()};
+addEventListener('keydown',e=>{if(tab!=='play'||e.metaKey||e.ctrlKey||e.target.tagName==='SELECT')return;if(e.key==='f')answer(false);if(e.key==='r')answer(true);if(e.key==='n'&&cur.ans!==null)next()});
+keep();deal();opts();show('play');
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+}
+</script></body></html>
