@@ -3,8 +3,7 @@
 <title>Preflop trainer</title>
 <meta name="description" content="Practise which poker hands to raise and which to fold before the flop.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#5c0f26" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#3a0a19" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#17683d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Preflop">
@@ -14,32 +13,33 @@
 <style>
 @font-face{font-family:Rokkitt;src:url(fonts/rokkitt.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Figtree;src:url(fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
-:root{color-scheme:dark;--bg:#5c0f26;--deep:#3d0818;--felt:#86183a;--line:#b04a68;--ink:#fff6ee;--soft:#f0c9cf;--card:#fffaf2;--black:#22131a;--red:#c8102e;--gold:#ffc93c}
-@media(prefers-color-scheme:dark){:root{--bg:#3a0a19;--deep:#24050f;--felt:#64122c}}
+:root{color-scheme:light;--bg:#f3f6ef;--deep:#dde6d8;--felt:#1b7747;--bar:#17683d;--wood:#7b4a25;--line:#a9baa4;--ink:#1c2a21;--soft:#4b5c50;--card:#fff;--black:#22131a;--red:#c8102e;--gold:#ffc93c}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* the iPhone draws its clock and battery in white over the top of the app, so keep that strip dark */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--bar);z-index:2}
 main,header{max-width:560px;margin:auto;padding-inline:16px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px 8px;flex-wrap:wrap}
 h1,h2{font-family:Rokkitt,Georgia,serif;line-height:1.05;margin:0}
 h1{font-size:26px;font-weight:800}h2{font-size:30px;font-weight:700}
 p{margin:0}button,select{font:inherit;color:inherit;min-height:44px;border:0;border-radius:10px;cursor:pointer}
 button{touch-action:manipulation}
-:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+:focus-visible{outline:3px solid var(--wood);outline-offset:2px}
 [hidden]{display:none!important}
 nav{flex:1 1 300px}nav,.seg{display:flex;background:var(--deep);border-radius:12px;padding:3px}
 nav button,.seg button{background:none;padding:0 6px;white-space:nowrap;font-weight:600;font-size:15px;color:var(--soft);flex:1}
-[aria-pressed=true],nav [aria-current=page]{background:var(--ink)!important;color:var(--black)!important}
+[aria-pressed=true],nav [aria-current=page]{background:var(--felt)!important;color:#fff!important}
 .opts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.75fr);gap:8px}
 select{background:var(--deep);padding:0 10px;font-size:16px;width:100%}
 .table{position:relative;height:clamp(270px,43vh,340px);margin:14px 0 8px}
-.felt{position:absolute;inset:22px 14px 30px;border-radius:999px;background:var(--felt);border:9px solid var(--deep);box-shadow:inset 0 0 0 2px var(--line)}
-.seat{position:absolute;transform:translate(-50%,-50%);width:78px;text-align:center;background:var(--deep);border:2px solid var(--line);border-radius:12px;padding:3px 2px;line-height:1.2;font-weight:700;font-size:15px}
+.felt{position:absolute;inset:22px 14px 30px;border-radius:999px;background:var(--felt);border:12px solid var(--wood);box-shadow:inset 0 3px 8px rgba(0,0,0,.35)}
+.seat{position:absolute;transform:translate(-50%,-50%);width:78px;text-align:center;background:var(--card);border:2px solid var(--wood);border-radius:12px;padding:3px 2px;line-height:1.2;font-weight:700;font-size:15px}
 .seat small{display:block;font-weight:500;font-size:13px;color:var(--soft)}
-.seat.out{border-color:transparent;color:var(--soft)}
-.seat.me{background:var(--gold);color:var(--black);border-color:var(--gold)}.seat.me small{color:var(--black)}
-.d{position:absolute;top:-11px;right:-9px;width:23px;height:23px;border-radius:50%;background:var(--ink);color:var(--black);font-size:13px;line-height:23px;font-weight:800}
+.seat.out{background:var(--deep);border-color:var(--line);color:var(--soft)}
+.seat.me{background:var(--gold);color:var(--black);border-color:var(--wood)}.seat.me small{color:var(--black)}
+.d{position:absolute;top:-11px;right:-9px;width:23px;height:23px;border-radius:50%;background:var(--ink);color:#fff;font-size:13px;line-height:23px;font-weight:800}
 .cards{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);display:flex;gap:8px}
 .card{width:78px;height:110px;border-radius:9px;background:var(--card);color:var(--black);position:relative;box-shadow:0 5px 0 rgba(0,0,0,.28);font-family:Rokkitt,Georgia,serif;font-weight:700}
 .card.r{color:var(--red)}.card b{position:absolute;left:8px;top:4px;font-size:44px;line-height:1}
@@ -53,16 +53,16 @@ select{background:var(--deep);padding:0 10px;font-size:16px;width:100%}
 #why{margin-top:6px}
 .strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:10px}
 .strip div{text-align:center;border-radius:8px;padding:5px 0;font-weight:700;font-size:15px;line-height:1.2;background:var(--deep);color:var(--soft)}
-.strip small{display:block;font-size:13px;font-weight:500}.strip .on{background:var(--ink);color:var(--black)}.strip .here{outline:3px solid var(--gold)}
+.strip small{display:block;font-size:13px;font-weight:500}.strip .on{background:var(--felt);color:#fff}.strip .here{outline:3px solid var(--wood)}
 .score{display:flex;justify-content:space-between;color:var(--soft);font-size:15px;padding:12px 0 20px}
 .grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin:12px 0 8px}
 .grid i{font-style:normal;font-weight:600;font-size:clamp(10px,2.9vw,15px);letter-spacing:-.04em;aspect-ratio:1;display:grid;place-items:center;border-radius:4px;background:var(--deep);color:var(--soft)}
-.grid .on{background:var(--ink);color:var(--black)}.grid .at{outline:3px solid var(--gold);z-index:1}
+.grid .on{background:var(--felt);color:#fff}.grid .at{outline:3px solid var(--ink);z-index:1}
 section{padding-top:14px}section>*+*{margin-top:12px}.note{color:var(--soft);font-size:15px;padding-bottom:20px}a{color:var(--ink)}
 .big{font:800 64px/1 Rokkitt,Georgia,serif}
 .bar{display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:5px 0;font-weight:600}
 .bar span:last-child{text-align:right;font-weight:500;color:var(--soft);font-size:15px}
-.bar u{display:block;height:20px;border-radius:5px;background:var(--deep);overflow:hidden}.bar u i{display:block;height:100%;background:var(--gold)}
+.bar u{display:block;height:20px;border-radius:5px;background:var(--deep);overflow:hidden}.bar u i{display:block;height:100%;background:var(--felt)}
 .miss{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .miss div{background:var(--deep);border-radius:10px;padding:8px 12px}.miss b{font:700 22px Rokkitt,serif}.miss small{display:block;font-size:14px;color:var(--soft)}
 .quiet{background:var(--deep);padding:0 16px;font-weight:600}
@@ -80,7 +80,7 @@ section{padding-top:14px}section>*+*{margin-top:12px}.note{color:var(--soft);fon
 </section>
 <section id="chart" hidden>
  <div class="seg" id="cseat"></div><h2 id="ctitle"></h2><p id="cdesc"></p><div class="grid" id="cgrid"></div>
- <p><b>Light squares raise, dark squares fold.</b> The letters are your two cards, T is a ten. An s means both cards share a suit, an o means they don't.</p>
+ <p><b>Green squares raise, pale squares fold.</b> The letters are your two cards, T is a ten. An s means both cards share a suit, an o means they don't.</p>
  <p class="note">Ranges are for six players, 100 big blinds each, in a cash game, when everyone before you has folded. Solvers sometimes mix raising and folding with a borderline hand; this chart gives one answer for each. Ranges from <a href="https://gtomax.ai/free-poker-rta-charts/">GTO MAX AI</a>.</p>
 </section>
 <section id="prog" hidden>
