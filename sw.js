@@ -1,7 +1,7 @@
 // Opens from the saved copy straight away, online or off, and refreshes that copy
 // in the background. A new version therefore shows the next time the app is opened.
 const CACHE = 'preflop-trainer';
-const FILES = ['./', 'manifest.webmanifest', 'fonts/rokkitt.woff2', 'fonts/figtree.woff2',
+const FILES = ['./', 'analyse.js', 'manifest.webmanifest', 'fonts/rokkitt.woff2', 'fonts/figtree.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

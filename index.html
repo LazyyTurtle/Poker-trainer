@@ -66,8 +66,14 @@ section{padding-top:14px}section>*+*{margin-top:12px}.note{color:var(--soft);fon
 .miss{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .miss div{background:var(--deep);border-radius:10px;padding:8px 12px}.miss b{font:700 22px Rokkitt,serif}.miss small{display:block;font-size:14px;color:var(--soft)}
 .quiet{background:var(--deep);padding:0 16px;font-weight:600}
+h3{font:700 22px/1.1 Rokkitt,Georgia,serif;margin:22px 0 8px}
+#analyse .go:disabled{opacity:.6}
+#aseats .bar{grid-template-columns:44px minmax(0,1fr) 118px}
+#aseats u{position:relative}#aseats s{position:absolute;top:0;bottom:0;width:3px;margin-left:-2px;background:var(--ink)}
+.miss button{background:var(--deep);padding:8px 12px;text-align:left;line-height:1.3}
+.played{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
 </style></head><body>
-<header><h1>Preflop trainer</h1><nav id="nav"><button data-t="play">Practice</button><button data-t="chart">Charts</button><button data-t="prog">Progress</button></nav></header>
+<header><h1>Preflop trainer</h1><nav id="nav"><button data-t="play">Practice</button><button data-t="chart">Charts</button><button data-t="prog">Progress</button><button data-t="analyse">Analyse</button></nav></header>
 <main>
 <section id="play">
  <div class="opts"><select id="seatSel" aria-label="Seat to practise"></select>
@@ -90,7 +96,29 @@ section{padding-top:14px}section>*+*{margin-top:12px}.note{color:var(--soft);fon
  <p style="margin-top:24px"><button class="quiet" id="reset">Clear my progress</button></p></div>
  <p class="note" id="sync"></p>
 </section>
+<section id="analyse" hidden>
+ <div id="aview">
+  <div id="anone"><h2>Check your own hands</h2><p style="margin-top:12px">Download your hand history from PokerCraft in GGPoker, then upload the .zip or .txt files here. They are read on this device and never sent anywhere.</p></div>
+  <div id="asome" hidden>
+   <div class="seg" id="atype"><button data-k="cash">Cash</button><button data-k="tourney">Tournaments</button></div>
+   <p id="aempty" style="margin-top:12px" hidden></p>
+   <div id="abody">
+    <div class="big" id="abb" style="margin-top:16px"></div><p id="atot"></p>
+    <h3>Your stats</h3><div class="miss" id="astats"></div>
+    <h3>Opening by seat</h3><p id="astext"></p><div id="aseats"></div>
+    <h3>Preflop leaks</h3><p id="altext" style="margin-bottom:10px"></p><div class="miss" id="aleaks"></div>
+   </div>
+  </div>
+  <input type="file" id="files" accept=".zip,.txt" multiple hidden>
+  <button class="go" id="upload">Upload hand history</button>
+  <p id="amsg" role="status" style="margin-top:12px"></p>
+  <p style="margin-top:12px"><button class="quiet" id="aclear" hidden>Remove uploaded hands</button></p>
+  <p class="note" style="margin-top:12px">Leaks are only judged when everyone before you folded and you weren't in the big blind, with 70 to 150 big blinds in a cash game or 40 or more in a tournament. Play after the flop and against raises isn't judged.</p>
+ </div>
+ <div id="adetail" hidden></div>
+</section>
 </main>
+<script src="analyse.js"></script>
 <script>
 {
 /*CORE*/
@@ -173,7 +201,56 @@ function prog(){const r=hands,k=Object.keys(r).filter(x=>r[x][0]),sum=a=>a.reduc
  const m=k.filter(x=>needs(r[x])).sort((x,y)=>(r[y][0]-r[y][1])-(r[x][0]-r[x][1]));
  $('mtext').textContent=m.length?'Close calls brings these back until you get each one right twice in a row.':'Nothing here right now.';
  $('miss').innerHTML=m.slice(0,12).map(x=>{const[s,h]=x.split('_');if(!SET[s]||!HANDS.includes(h))return'';return`<div><b>${say(h)}</b> ${SET[s].has(h)?'raise':'fold'}<small>${NAME[s]}, missed ${r[x][0]-r[x][1]|0}x</small></div>`}).join('')}
-function show(t){tab=t;for(const x of['play','chart','prog'])$(x).hidden=x!==t;for(const b of $('nav').children)b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');if(t==='chart')chart();if(t==='prog')prog();scrollTo(0,0)}
+// uploaded hands are kept in IndexedDB, which has room for far more than localStorage
+let played=new Map(),loaded,kind='cash',found=[],ask=0;
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function db(mode,work){const o=indexedDB.open(LS+'-hands',1);o.onupgradeneeded=()=>o.result.createObjectStore('hands',{keyPath:'id'});
+ const d=await req(o);try{const t=d.transaction('hands',mode),done=new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error)}),r=work(t.objectStore('hands'));await done;return r?.result}finally{d.close()}}
+const load=()=>loaded||=db('readonly',o=>o.getAll()).then(a=>{for(const h of a)played.set(h.id,h);if(a.length&&!a.some(h=>h.type===kind))kind=a[0].type}).catch(()=>{});
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`,pc=x=>x.n?Math.round(x.yes/x.n*100)+'%':'–';
+const LEAK={open:'opened, chart folds',fold:'folded, chart raises',limp:'limped'};
+const show4=c=>[0,2].map(i=>(c[i]==='T'?10:c[i])+'♠♥♦♣'['shdc'.indexOf(c[i+1])]).join(' ');
+function report(){
+ const all=[...played.values()],some=all.length>0;
+ $('anone').hidden=some;$('asome').hidden=!some;$('aclear').hidden=!some;$('adetail').hidden=true;$('aview').hidden=false;
+ if(!some)return;
+ for(const b of $('atype').children)b.setAttribute('aria-pressed',b.dataset.k===kind);
+ const list=all.filter(h=>h.type===kind);
+ $('abody').hidden=!list.length;$('aempty').hidden=list.length>0;$('aempty').textContent=`No ${kind==='cash'?'cash':'tournament'} hands uploaded yet.`;
+ const r=Analyse.stats(list,SET),cash=kind==='cash';found=r.leaks;
+ $('abb').textContent=(r.bb100>0?'+':'')+r.bb100.toFixed(1);
+ $('atot').textContent=`big blinds ${cash?'won':'in chips'} per 100 hands, over ${plural(r.hands,'hand')}.`+(r.hands<1000?' This few hands is mostly luck, so don’t read much into it yet.':'');
+ $('astats').innerHTML=[['VPIP',r.vpip,'put money in preflop'],['PFR',r.pfr,'raised preflop'],['3-bet',r.threeBet,'re-raised a raise'],['Fold to 3-bet',r.foldTo3,'after your raise'],['Flop c-bet',r.cbet,'bet after raising'],['To showdown',r.wtsd,'of flops seen'],['Won at showdown',r.wsd,'of showdowns']]
+  .map(([n,x,d])=>`<div><b>${pc(x)}</b> ${n}<small>${d} (${x.yes} of ${x.n})</small></div>`).join('');
+ $('astext').textContent='Bar: how often you opened when it folded to you. Line: how often the chart would with the same cards.';
+ $('aseats').innerHTML=SEATS.map(s=>{const x=r.seats[s],w=n=>x.n?n/x.n*100:0;return`<div class="bar"><span>${s}</span><u><i style="width:${w(x.opened)}%"></i>${x.n?`<s style="left:${w(x.chart)}%"></s>`:''}</u><span>${x.n?`${x.opened} of ${x.n}, chart ${x.chart}`:'Not yet'}</span></div>`}).join('');
+ $('altext').textContent=(cash?'':'A rough guide only: antes and prize payouts change correct tournament play. ')+`${r.judged} of ${plural(r.hands,'hand')} could be checked against the charts. `+(!r.judged?'':r.leaks.length?'Tap one to see it.':'All of those matched.');
+ $('aleaks').innerHTML=r.leaks.map((l,i)=>`<button data-i="${i}"><b style="font:700 22px Rokkitt,serif">${say(l.hand)}</b><small style="display:block">${l.seat}: ${LEAK[l.kind]}${l.hands.length>1?`, ${l.hands.length}x`:''}${EDGE[l.seat].includes(l.hand)?' · close call':''}</small></button>`).join('')}
+function detail(l){const{seat:s,hand:h}=l,raise=SET[s].has(h);
+ $('adetail').innerHTML=`<button class="quiet" id="back">Back</button><h2 style="margin-top:14px">${say(h)}, ${NAME[s].toLowerCase()}</h2><p style="margin-top:8px">You ${LEAK[l.kind].split(',')[0]}. The chart says ${raise?'raise':'fold'}.${EDGE[s].includes(h)?' It is a close call, on the border of the range.':''}</p><p style="margin-top:8px">${why(s,h)}</p><div class="grid">${grid(s,h)}</div><h3>Hands you played</h3>`+
+  [...l.hands].sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="played"><span>${x.date.slice(0,10)}</span><span>${show4(x.cards)}</span><span>${x.spot.eff} BB deep</span><span>${x.net>0?'+':''}${x.net} BB</span></div>`).join('');
+ $('aview').hidden=true;$('adetail').hidden=false;$('back').onclick=()=>{report();scrollTo(0,0)};scrollTo(0,0)}
+async function upload(files){
+ const skipped={},failed=[],fresh=[];let added=0,again=0;$('upload').disabled=true;
+ await load();
+ for(const f of files){$('amsg').textContent=`Reading ${f.name}…`;
+  try{const texts=/\.zip$/i.test(f.name)?Analyse.unzip(await f.arrayBuffer()):[await f.text()];
+   for await(const t of texts){const r=Analyse.parseText(t);
+    for(const h of r.hands){played.has(h.id)?again++:added++;played.set(h.id,h);fresh.push(h)}
+    for(const k in r.skipped)skipped[k]=(skipped[k]||0)+r.skipped[k]}}
+  catch{failed.push(f.name)}}
+ let ok=true;try{await db('readwrite',o=>{for(const h of fresh)o.put(h)})}catch{ok=false}
+ const out=Object.entries(skipped).map(([k,n])=>`${n} (${k})`).join(', ');
+ $('amsg').textContent=[added||again?`Added ${plural(added,'hand')}.`:'No GGPoker hands found.',again&&`${again} already uploaded.`,out&&`Left out: ${out}.`,failed.length&&`Couldn’t read ${failed.join(', ')}.`,!ok&&'This browser is not letting the app save, so these will be gone when you close it.'].filter(Boolean).join(' ');
+ if(fresh.length&&!fresh.some(h=>h.type===kind))kind=fresh[0].type;
+ $('upload').disabled=false;report()}
+$('upload').onclick=()=>$('files').click();
+$('files').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)upload(f)};
+$('atype').onclick=e=>{if(e.target.dataset.k){kind=e.target.dataset.k;report()}};
+$('aleaks').onclick=e=>{const b=e.target.closest('button');if(b)detail(found[b.dataset.i])};
+$('aclear').onclick=async e=>{const b=e.target;if(!ask){ask=setTimeout(()=>{ask=0;b.textContent='Remove uploaded hands'},4000);b.textContent='Tap again to remove them all';return}
+ clearTimeout(ask);ask=0;b.textContent='Remove uploaded hands';try{await db('readwrite',o=>{o.clear()})}catch{}played.clear();$('amsg').textContent='Uploaded hands removed.';report()};
+function show(t){tab=t;for(const x of['play','chart','prog','analyse'])$(x).hidden=x!==t;for(const b of $('nav').children)b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');if(t==='chart')chart();if(t==='prog')prog();if(t==='analyse')load().then(report);scrollTo(0,0)}
 function opts(){$('seatSel').value=seat;for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.m===mode)}
 $('seatSel').innerHTML='<option value="all">All seats</option>'+SEATS.map(s=>`<option value="${s}">${NAME[s]}</option>`).join('');
 $('nav').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);

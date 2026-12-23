@@ -4,13 +4,21 @@ A small app for practising which poker hands to raise and which to fold before t
 
 It works offline and saves progress only on the device you use.
 
+## Analyse your GGPoker hands
+
+In GGPoker, open PokerCraft, choose your games and download the hand history. In the app, tap **Analyse**, then **Upload hand history**, and pick the .zip or .txt files. No-Limit Hold'em cash and tournament hands are read; uploading the same hand twice counts it once. The hands stay on the device. Reading .zip files needs iOS 16.4 or later.
+
+You get your stats, how often you open from each seat, and the preflop decisions that differ from the charts. Only spots the charts cover are judged: everyone before you folded, you are not the big blind, nobody straddled, and the stacks are 70 to 150 big blinds (cash) or at least 40 (tournaments, as a rough guide).
+
 ## Put it on an iPhone
 
 Open the site in Safari, tap Share, then **Add to Home Screen**. Practise from that icon: it keeps its own progress, separate from Safari's.
 
 ## Files
 
-- `index.html`: the whole app
+- `index.html`: the app
+- `analyse.js`: reads hand histories and works out stats and leaks
+- `tests/`: run with `node --test`
 - `sw.js`: keeps a copy on the device for offline use. If you add a file the app needs, list it here.
 - `manifest.webmanifest`, `icons/`: name and icon. The PNGs are drawn from `icons/icon.svg`.
 - `fonts/`: Rokkitt and Figtree, under the SIL Open Font License
