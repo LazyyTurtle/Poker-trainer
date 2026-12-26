@@ -52,3 +52,23 @@ test('one hand left still alternates with its neighbours, in the same seat', () 
 test('works even when every hand is missed', () => {
   deal('all', Object.fromEntries(SEATS.flatMap(s => HANDS.map(h => [s + '_' + h, [1, 0, 0]]))), 500);
 });
+
+const { pack, unpack, merge } = new Function(html.split('/*CORE*/')[1].split('/*END*/')[0] + ';return{pack,unpack,merge}')();
+
+test('progress survives being copied and pasted', () => {
+  const mine = { UTG_A9s: [5, 1, 0], CO_AA: [3, 3, 3] };
+  assert.deepEqual(unpack(pack(mine)), mine);
+  assert.deepEqual(unpack(`  ${pack(mine)}\n`), mine);
+});
+
+test('text that is not progress is refused, and bad records are dropped', () => {
+  for (const t of ['', 'hello', 'preflop-progress:', 'preflop-progress:null', '{"UTG_AA":[1,1,1]}']) assert.equal(unpack(t), null);
+  assert.deepEqual(unpack('preflop-progress:{"UTG_AA":[1,2,0],"XX_AA":[1,1,1],"CO_AA":"<b>","HJ_AA":[1,1,1]}'), { HJ_AA: [1, 1, 1] });
+});
+
+test('pasting keeps the fuller record and is safe to repeat', () => {
+  const a = { UTG_A9s: [5, 1, 0], CO_AA: [1, 1, 1] }, b = { UTG_A9s: [2, 2, 2], CO_AA: [4, 3, 1], BTN_K7o: [1, 0, 0] };
+  const both = { UTG_A9s: [5, 1, 0], CO_AA: [4, 3, 1], BTN_K7o: [1, 0, 0] };
+  assert.deepEqual(merge(a, b), both);
+  assert.deepEqual(merge(both, b), both);
+});

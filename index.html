@@ -8,8 +8,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Preflop">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
+<link rel="icon" type="image/png" href="icons/icon-192.png?v=2">
 <style>
 @font-face{font-family:Rokkitt;src:url(fonts/rokkitt.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Figtree;src:url(fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
@@ -65,6 +65,7 @@ section{padding-top:14px}section>*+*{margin-top:12px}.note{color:var(--soft);fon
 .bar u{display:block;height:20px;border-radius:5px;background:var(--deep);overflow:hidden}.bar u i{display:block;height:100%;background:var(--felt)}
 .miss{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .miss div{background:var(--deep);border-radius:10px;padding:8px 12px}.miss b{font:700 22px Rokkitt,serif}.miss small{display:block;font-size:14px;color:var(--soft)}
+textarea{width:100%;font:16px/1.4 Figtree,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:10px;padding:10px}
 .quiet{background:var(--deep);padding:0 16px;font-weight:600}
 h3{font:700 22px/1.1 Rokkitt,Georgia,serif;margin:22px 0 8px}
 #analyse .go:disabled{opacity:.6}
@@ -95,6 +96,9 @@ h3{font:700 22px/1.1 Rokkitt,Georgia,serif;margin:22px 0 8px}
  <div id="some"><div class="big" id="acc"></div><p id="tot"></p><h2 style="margin:22px 0 8px">Accuracy by seat</h2><div id="bars"></div>
  <h2 style="margin:22px 0 8px">Hands to fix</h2><p id="mtext" style="margin-bottom:10px"></p><div class="miss" id="miss"></div><button class="go" id="fix">Practise these</button>
  <p style="margin-top:24px"><button class="quiet" id="reset">Clear my progress</button></p></div>
+ <h3>Move your progress</h3><p>A new home screen icon starts empty. Copy your progress here, then paste it on this tab in the new one.</p>
+ <div class="act"><button class="quiet" id="copy">Copy progress</button><button class="quiet" id="paste">Paste progress</button></div>
+ <textarea id="code" aria-label="Progress code" rows="3" hidden></textarea><p id="moved" role="status"></p>
  <p class="note" id="sync"></p>
 </section>
 <section id="analyse" hidden>
@@ -154,6 +158,15 @@ function why(s,h){
  return`With ${kind}, open ${txt} from this seat.`}
 // a record is [times seen, times right, right in a row]; add() joins newer answers onto older ones
 function add(a,b){const o={...a};for(const k in b){const x=o[k]||[0,0,0],y=b[k];o[k]=[x[0]+y[0],x[1]+y[1],y[0]===y[1]?x[2]+y[2]:y[2]]}return o}
+// progress as text, to carry it to another device or a new home screen icon
+const CODE='preflop-progress:',pack=rec=>CODE+JSON.stringify(rec);
+function unpack(text){let o;try{o=JSON.parse(text.slice(text.indexOf(CODE)+CODE.length))}catch{}
+ if(!text.includes(CODE)||!o||typeof o!=='object')return null;
+ const out={};for(const k in o){const[s,h]=k.split('_'),v=o[k];
+  if(SET[s]&&HANDS.includes(h)&&Array.isArray(v)&&v.length===3&&v.every(n=>Number.isInteger(n)&&n>=0)&&v[0]>=v[1]&&v[1]>=v[2])out[k]=v}
+ return out}
+// keeps whichever record has seen the hand more, so pasting twice changes nothing
+function merge(a,b){const o={...a};for(const k in b)if(!o[k]||b[k][0]>o[k][0])o[k]=b[k];return o}
 const needs=v=>v[1]<v[0]&&v[2]<2;
 const missed=v=>v[0]-v[1];
 // the hands still to fix in these seats, most missed first
@@ -284,6 +297,18 @@ $('mode').onclick=e=>{if(e.target.dataset.m){mode=e.target.dataset.m;keep();opts
 $('cseat').onclick=e=>{if(e.target.dataset.s){cseat=e.target.dataset.s;chart()}};
 $('fold').onclick=()=>answer(false);$('raise').onclick=()=>answer(true);$('next').onclick=next;$('start').onclick=()=>show('play');
 $('fix').onclick=()=>practise('all','miss');$('cgo').onclick=()=>misses('all',hands).length?practise('all','miss'):practise(seat,'edge');
+function bring(text){const got=unpack(text),n=got&&Object.keys(got).length;
+ if(!n){$('moved').textContent='That isn’t a progress code. Tap Copy progress in the other app first.';return false}
+ hands=merge(hands,got);keep();if(mode==='miss'&&!cur)deal();else draw();prog();$('code').hidden=true;$('code').value='';
+ $('moved').textContent=`Progress added for ${plural(n,'hand')}.`;return true}
+$('copy').onclick=async()=>{const c=$('code'),text=pack(hands);
+ if(!Object.keys(hands).length){$('moved').textContent='There is no progress to copy yet.';return}
+ try{await navigator.clipboard.writeText(text);c.hidden=true;$('moved').textContent='Copied. Now paste it in the new app.'}
+ catch{c.hidden=false;c.value=text;c.select();$('moved').textContent='Copy all the text in the box.'}};
+$('paste').onclick=async()=>{let text;try{text=await navigator.clipboard.readText()}catch{}
+ if(text&&bring(text))return;
+ const c=$('code');c.value='';c.hidden=false;c.focus();if(!text)$('moved').textContent='Paste your progress into the box.'};
+$('code').oninput=e=>{if(e.target.value.includes(CODE))bring(e.target.value)};
 $('reset').onclick=e=>{const b=e.target;if(!arm){arm=setTimeout(()=>{arm=0;b.textContent='Clear my progress'},4000);b.textContent='Tap again to clear everything';return}
  clearTimeout(arm);arm=0;hands={};keep();b.textContent='Clear my progress';sess=[0,0];run=0;mode==='miss'?deal():draw();prog()};
 addEventListener('keydown',e=>{if(tab!=='play'||!cur||e.metaKey||e.ctrlKey||e.target.tagName==='SELECT')return;if(e.key==='f')answer(false);if(e.key==='r')answer(true);if(e.key==='n'&&cur.ans!==null)next()});

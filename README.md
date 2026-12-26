@@ -18,6 +18,8 @@ You get your stats, how often you open from each seat, and the preflop decisions
 
 Open the site in Safari, tap Share, then **Add to Home Screen**. Practise from that icon: it keeps its own progress, separate from Safari's.
 
+An iPhone keeps the icon it had when you added the app. To get a new one, open the app from the old icon, tap **Progress**, then **Copy progress**. Add the app again from Safari, open it and tap **Paste progress** on the same tab. Delete the old icon only once your progress shows in the new one. Uploaded hand histories don't move, so upload those files again.
+
 ## Files
 
 - `index.html`: the app
