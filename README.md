@@ -4,6 +4,10 @@ A small app for practising which poker hands to raise and which to fold before t
 
 It works offline and saves progress only on the device you use.
 
+## Practise the hands you miss
+
+Tap **My misses**, or **Practise these** on the Progress tab. It brings back each hand in the seat where you missed it, the most missed ones most often, until you get it right twice in a row. About one hand in four is a similar hand you aren't missing, so you can't just memorise the answers.
+
 ## Analyse your GGPoker hands
 
 In GGPoker, open PokerCraft, choose your games and download the hand history. In the app, tap **Analyse**, then **Upload hand history**, and pick the .zip or .txt files. No-Limit Hold'em cash and tournament hands are read; uploading the same hand twice counts it once. The hands stay on the device. Reading .zip files needs iOS 16.4 or later.
