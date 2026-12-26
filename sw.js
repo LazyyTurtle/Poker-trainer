@@ -2,7 +2,7 @@
 // in the background. A new version therefore shows the next time the app is opened.
 const CACHE = 'preflop-trainer';
 const FILES = ['./', 'analyse.js', 'manifest.webmanifest', 'fonts/rokkitt.woff2', 'fonts/figtree.woff2',
-  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'icons/icon-180.png?v=2', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

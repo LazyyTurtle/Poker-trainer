@@ -4,6 +4,10 @@ A small app for practising which poker hands to raise and which to fold before t
 
 It works offline and saves progress only on the device you use.
 
+## Practise the hands you miss
+
+Tap **My misses**, or **Practise these** on the Progress tab. It brings back each hand in the seat where you missed it, the most missed ones most often, until you get it right twice in a row. About one hand in four is a similar hand you aren't missing, so you can't just memorise the answers.
+
 ## Analyse your GGPoker hands
 
 In GGPoker, open PokerCraft, choose your games and download the hand history. In the app, tap **Analyse**, then **Upload hand history**, and pick the .zip or .txt files. No-Limit Hold'em cash and tournament hands are read; uploading the same hand twice counts it once. The hands stay on the device. Reading .zip files needs iOS 16.4 or later.
@@ -13,6 +17,8 @@ You get your stats, how often you open from each seat, and the preflop decisions
 ## Put it on an iPhone
 
 Open the site in Safari, tap Share, then **Add to Home Screen**. Practise from that icon: it keeps its own progress, separate from Safari's.
+
+An iPhone keeps the icon it had when you added the app. To get a new one, open the app from the old icon, tap **Progress**, then **Copy progress**. Add the app again from Safari, open it and tap **Paste progress** on the same tab. Delete the old icon only once your progress shows in the new one. Uploaded hand histories don't move, so upload those files again.
 
 ## Files
 
