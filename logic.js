@@ -112,6 +112,11 @@
     }
     return w.map((x) => ({ n: x.n, per100: x.n ? (x.l / x.n) * 100 : null }));
   }
+  // Every hand counts once, so a week with few hands barely moves it.
+  function average(weeks) {
+    const n = weeks.reduce((s, w) => s + w.n, 0);
+    return { n, per100: n ? weeks.reduce((s, w) => s + w.n * (w.per100 || 0), 0) / n : null };
+  }
   function merge(a, b) {
     const m = new Map(a.map((s) => [s.id, s]));
     for (const s of b) { const o = m.get(s.id); if (!o || s.items.length > o.items.length) m.set(s.id, s); }
@@ -145,5 +150,5 @@
     return list.filter((s) => s && str(s.id, /^s\d+$/) && num(s.start) && Array.isArray(s.items) && s.items.length && s.items.length <= SESSION && s.items.every(ok))
       .map((s) => ({ id: s.id, start: s.start, kind: ['daily', 'focus', 'replay'].includes(s.kind) ? s.kind : 'daily', items: s.items.map(({ s: a, g, h, x, k, a: act, c, l, w, m, t, y }) => ({ s: a, g, h, x, k, a: act, c, l, w, m, t, y })) }));
   }
-  root.T = { clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
+  root.T = { average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
 })(typeof window === 'undefined' ? globalThis : window);

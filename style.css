@@ -66,5 +66,6 @@ dialog::backdrop{background:#04100fcc}dialog h2,dialog>p{margin:0 6px 6px}
 .streak ul{display:flex;margin-top:12px}.streak li{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;color:var(--mut);padding:6px 0 5px;border-radius:10px}
 .streak li.on{color:var(--ink)}.streak li.cur{outline:2px solid var(--gold);outline-offset:-1px;color:var(--ink);font-weight:700}.streak li.saved svg{opacity:1;outline:2px dashed var(--sky);outline-offset:3px;border-radius:50%}.streak .kept{margin-top:8px}
 #code{width:100%;margin-top:12px;background:var(--deep);color:var(--ink);border:2px solid var(--edge);border-radius:10px;padding:10px;font:16px/1.3 Barlow,system-ui,sans-serif}#moved{margin:10px 0 4px}details+details{margin-top:0}
+.week .avg{border-top:1px solid var(--line);padding-top:9px;margin-top:2px}
 html{background:var(--bg)}body{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 #app{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}.install{margin-bottom:12px;flex:none;line-height:1.45}.install b{color:var(--ink)}
