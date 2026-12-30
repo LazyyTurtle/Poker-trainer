@@ -14,7 +14,7 @@
   const card = (c) => `<div class="card${'hd'.includes(c[1]) ? ' red' : ''}" role="img" aria-label="${c[0]} of ${SUITS[c[1]]}">${c[0] === 'T' ? '10' : c[0]}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SUIT[c[1]]}"/></svg></div>`;
   const cardsOf = (t) => t.match(/../g);
 
-  let spots = [], byId = {}, flopFiles = {}, sessions = [], cur = null, tab = 'home', focusGroup = null, store = null, storeId = null, saveState = 'local', about = {}, shown = 0, moved = '';
+  let spots = [], byId = {}, flopFiles = {}, sessions = [], cur = null, tab = 'home', focusGroup = null, store = null, storeId = null, saveState = 'local', about = {}, shown = 0, moved = '', backed = '', thanks = false;
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const refused = new Set(); // what this device would not store
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); refused.delete(k); if (k === 'pt.sessions') refused.delete('pt.check'); } catch { refused.add(k); } };
@@ -61,7 +61,7 @@
       return T.clean(JSON.parse(new TextDecoder().decode(await pipe(z, new DecompressionStream('deflate')))));
     } catch { return null; }
   }
-  async function bring(text) {
+  async function bring(text, file) {
     const got = await unpack(text);
     if (!got || !got.length) return false;
     const n = T.answers(sessions).length;
@@ -69,7 +69,8 @@
     write('pt.sessions', sessions);
     if (store) for (const s of got) push(sessions.find((x) => x.id === s.id));
     const more = T.answers(sessions).length - n;
-    moved = more ? `${more} hand${more > 1 ? 's' : ''} added.` : 'You already have all of these hands.';
+    const did = more ? `${more} hand${more > 1 ? 's' : ''} added.` : 'You already have all of these hands.';
+    if (file) backed = did; else moved = did;
     draw();
     return true;
   }
@@ -89,6 +90,52 @@
       say(text ? 'What you copied isn’t a results code. Tap Copy results in the other app first.' : 'Paste your results code in the box.');
     };
     box.oninput = async () => { if (!box.readOnly && box.value.trim() && !(await bring(box.value))) say('That isn’t a full results code. Tap Copy results in the other app first.'); };
+  }
+
+  /* ---------- backups: home screen version only, since the other copy saves to the person's account ---------- */
+  const KEEP = 14; // days before the reminder
+  const daysAgo = (t, now) => Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  const ago = (d) => d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+  function backupState(now) {
+    const all = T.answers(sessions), last = read('pt.backup', 0);
+    const fresh = all.filter((it) => it.t > last), since = last || Math.min(...all.map((it) => it.t));
+    return { any: all.length > 0, last, due: fresh.length > 0 && daysAgo(since, now) > KEEP };
+  }
+  const reminder = (b, now) => thanks ? '<section class="rem" role="status"><div><h2>Backup saved</h2><p class="sub">I’ll remind you again in two weeks.</p></div></section>'
+    : b.due && !unsaved() ? `<section class="rem"><div><h2>Time for a backup</h2><p class="sub">${b.last ? `Your last one was ${ago(daysAgo(b.last, now))}.` : 'You haven’t saved one yet.'}</p></div><button class="big" id="remind">Save</button></section>` : '';
+  const backupMenu = (b, now) => `<details id="backup"${backed ? ' open' : ''}><summary>Backup</summary><p>${b.last ? `Last saved ${ago(daysAgo(b.last, now))}. ` : ''}Your results are only on this phone. A backup keeps a copy of your hands and streak in Files or iCloud. Restoring adds to what you have and never removes anything.</p><div class="row"><button class="big" id="keepfile">Save a backup</button><button class="big line" id="restore">Restore</button></div><input type="file" id="file" accept=".txt,text/plain" aria-label="Backup file" hidden><p id="backed" role="status">${esc(backed)}</p></details>`;
+  function backupBox() {
+    if (!$('backup')) return;
+    const say = (t) => { $('backup').open = true; $('backed').textContent = t; $('backed').scrollIntoView({ block: 'center' }); };
+    if (backed) setTimeout(() => $('backed')?.scrollIntoView({ block: 'center' })); // after the redraw has gone back to the top
+    // Made ahead of the tap, because the iPhone only opens its share sheet straight after one.
+    let code = ''; const making = pack().then((t) => (code = t)).catch(() => {});
+    const saveFile = async (fromReminder) => {
+      if (!T.answers(sessions).length) return say('There are no results to back up yet.');
+      if (!code) await making;
+      if (!code) return say('This phone can’t make the file. Update iOS and try again.');
+      const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
+      const f = new File([code], `GTO Trainer backup ${day}.txt`, { type: 'text/plain' });
+      try {
+        if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] });
+        else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }
+      } catch (e) {
+        if (fromReminder && e.name === 'AbortError') return; // closed the share sheet: the reminder just stays
+        return say(e.name === 'AbortError' ? 'No backup saved.' : 'That didn’t work. Try again, or use Copy results under Move your results.');
+      }
+      write('pt.backup', now.getTime());
+      if (tab !== 'home') return;
+      if (fromReminder) thanks = true; else backed = 'Backup saved.';
+      draw();
+    };
+    $('keepfile').onclick = () => saveFile(false);
+    if ($('remind')) $('remind').onclick = () => saveFile(true);
+    $('restore').onclick = () => $('file').click();
+    $('file').onchange = async () => {
+      const f = $('file').files[0]; if (!f) return;
+      const text = await f.text().catch(() => ''); $('file').value = '';
+      if (!(await bring(text, true))) say('That isn’t a backup from this app. Look for a file called GTO Trainer backup.');
+    };
   }
 
   // Results are at risk only when neither this device nor the account has them.
@@ -221,7 +268,7 @@
       <ul>${s.week.map((k, i) => `<li class="${k}${i === s.wd ? ' cur' : ''}" aria-label="${names[i]}: ${say[k]}">${flame(26, k === 'on')}<span aria-hidden="true">${names[i].slice(0, 3)}</span></li>`).join('')}</ul>${forgiven ? '<p class="kept">You missed a day this week and kept your streak. One a week is forgiven.</p>' : ''}</section>`;
   }
   function home() {
-    const now = Date.now(), p = T.plan(spots, sessions, now), going = cur && !cur.over && cur.items.length;
+    const now = Date.now(), p = T.plan(spots, sessions, now), b = window.PWA ? backupState(now) : null, going = cur && !cur.over && cur.items.length;
     const tr = T.trend(sessions), avg = T.average(sessions), full = tr.before.n === T.WINDOW, same = full && n1(tr.last.per100) === n1(tr.before.per100);
     const max = Math.max(tr.last.per100 || 0, full ? tr.before.per100 : 0, avg.per100 || 0, 0.1);
     const bar = (name, x, color, bold) => `<li><span style="text-align:left;font-weight:${bold ? 700 : 500}">${name}</span><i><b style="width:${x.per100 ? Math.max(2, (x.per100 / max) * 100) : 0}%;border-radius:3px;background:${color}"></b></i><span>${n1(x.per100)}</span></li>`;
@@ -235,15 +282,18 @@
     const rows = p.baseline
       ? li(SESSION - p.random - p.reviews, 'Hands from every kind of spot') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress')
       : p.rows.map((r) => li(r.n, groupName(r.g))).join('') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress');
-    view.innerHTML = `${warning()}<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${streakBox(now)}
+    view.innerHTML = `${warning()}<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${b ? reminder(b, now) : ''}${streakBox(now)}
       <section class="felt"><h1>${going ? `Hand ${cur.at + 1} of ${cur.q.length}` : '20 hands'}</h1><p>${going ? 'You have a session open.' : p.baseline ? `Finding your level: ${p.done} of ${p.need} hands played` : 'Picked from where you lose the most'}</p>
       ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<ul>${rows}</ul><button class="big" id="start">Start</button>`}</section>
       <section><h2>Your progress</h2><p class="sub" style="margin:2px 0 14px">Big blinds lost per 100 random hands</p>
       ${avg.n ? `<p class="verdict">${verdict}</p><p class="sub" style="margin:2px 0 14px">${why}</p><ul class="bars trend">${bar(tr.last.n < T.WINDOW ? `Last ${tr.last.n} hand${tr.last.n === 1 ? '' : 's'}` : `Last ${T.WINDOW} hands`, tr.last, 'var(--gold)', true)}${full ? bar(`${T.WINDOW} before that`, tr.before, 'var(--edge)') : ''}${avg.n > T.WINDOW ? bar('All time', avg, 'var(--sky)') : ''}</ul>` : '<p class="note">Play a session and your first result shows up here.</p>'}</section>
       <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are button against big blind on ${about.flops} boards, solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
+      ${b ? backupMenu(b, now) : ''}
       <details${moved ? ' open' : ''}><summary>Move your results</summary><p>Use this to carry your hands and streak to another copy of the trainer. Tap Copy results in the old one, then Paste results in the new one.</p><div class="row"><button class="big line" id="copy">Copy results</button><button class="big line" id="paste">Paste results</button></div><textarea id="code" aria-label="Results code" rows="3" hidden autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><p id="moved" role="status">${esc(moved)}</p></details>`;
     moved = '';
     moveBox();
+    backupBox();
+    backed = ''; thanks = false;
     rescue();
     if (window.PWA) { const h = PWA.hint(); if (h) view.insertAdjacentHTML('afterbegin', h); }
     $('start').onclick = () => begin();

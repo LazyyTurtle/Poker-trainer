@@ -9,3 +9,4 @@ node tools/ui.js
 node tools/fixes_test.js
 node tools/pwa_test.js "$@"
 node tools/notch_test.js
+node tools/backup_test.js

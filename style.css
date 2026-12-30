@@ -69,6 +69,7 @@ dialog::backdrop{background:#04100fcc}dialog h2,dialog>p{margin:0 6px 6px}
 #ask{padding:22px 20px 12px;width:min(400px,calc(100vw - 32px))}#ask h2,#ask>p{margin:0 0 10px}#ask>p{color:var(--soft);margin-bottom:18px}#ask .link{text-align:center}
 .warn{flex:none;background:#4A2418;border:2px solid var(--bad);border-radius:14px;padding:14px 14px 14px;margin-bottom:14px}.warn p{margin:6px 0 12px;font-size:15px}
 .costs li{grid-template-columns:86px 1fr 38px 64px 28px;gap:7px}.costs .cost{text-align:right;color:var(--soft);font-weight:600;white-space:nowrap}
+.rem{display:flex;gap:14px;align-items:center;justify-content:space-between;margin:12px 0 2px;flex:none}.rem .big{width:auto;padding:0 20px}#backed{margin:10px 0 4px}
 html{background:var(--bg)}body{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 #app{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 /* iOS blurs whatever sits near the status bar in a home screen app, unless a solid full-width fixed bar is there. This is that bar, and it keeps the text below it. */
