@@ -23,6 +23,8 @@ const I=(l,t)=>({s:'a',h:'AA',g:'x',l,t,w:1,m:[0,0,0],c:0});const S=(...i)=>[{id
 assert.equal(T.reviews(S(I(1,0)),1).length,1);assert.equal(T.reviews(S(I(1,0),I(0,10)),20).length,0);assert.equal(T.reviews(S(I(1,0),I(0,10)),864e5+11).length,1);assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,2),I(0,3),I(0,4)),1e12).length,1); // same-day drilling doesn't clear it
 {const d=864e5;assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,1.1*d),I(0,4.2*d),I(0,11.3*d)),1e12).length,0);assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,1.1*d),I(0,4.2*d)),1e12).length,1);
 assert.equal(T.reviews(S(I(.1,0),I(0,1),I(0,1.1*d)),1e12).length,0);assert.equal(T.reviews(S(I(1,0),I(0,1),I(.3,2)),3)[0].step,0);
+const Y=(h,b,w)=>assert.equal(T.handType(h,b),w,h+' on '+b);
+Y('8c8d','JhTs5d',0);Y('Jc2d','JhTs5d',0);Y('8c7c','JhTs5d',1);Y('Qc9d','JhTs5d',1);Y('KcQd','JhTs5d',1);Y('AcKd','JhTs5d',1);Y('Ac2d','JhTs5d',2);Y('AhKh','Qh7h2s',1);Y('Ah3c','Kh9h4h',1);Y('AhQh','Kh9h4h',0);Y('Ac3c','Kh9h4h',2);Y('5c4c','As3d2h',0);Y('Ac4c','5d3d2h',0);Y('Kc4c','As3d2h',1);Y('8c7d','6c5s4h',0);Y('AcKd','6c6d2s',2);Y('6h2h','6c6d2s',0);Y('Ac5d','4h3s9c',1);Y('Kc2d','QhJsTd',1);Y('AcKd','QhJsTd',0);
 const many=Array.from({length:12},(_,i)=>({...I(i+1,i),h:'h'+i})),o=T.reviews(S(...many),1e6).slice(0,6).map(r=>r.h);assert.deepEqual(o,['h11','h0','h10','h1','h9','h2']);assert.equal(T.reviews(S(...many),1e6).length,12)}
 assert.equal(T.merge([{id:'a',start:1,items:[1]}],[{id:'a',start:1,items:[1,2]},{id:'b',start:0,items:[]}])[1].items.length,2);
 // streak: Wed 30 Dec 2026, local time

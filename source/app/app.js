@@ -301,6 +301,8 @@
     $('start').onclick = () => begin();
     if (going) $('resume').onclick = () => go('practice');
   }
+  // The bigger of two raises gets its own colour.
+  const color = (s, k) => { const i = kindIndex(s.actions[k].kind); return COLORS[i + (i === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]; };
   // One fact from the solved range: how many hands it plays here, and whether this is one of them.
   function reason(s, e) {
     const inn = (k) => (s.sit === 'cbet' ? s.actions[k].kind !== 'check' : s.actions[k].kind !== 'fold');
@@ -330,13 +332,13 @@
           : f >= 0.1 ? `The solver mixes it in ${pc(f)} of the time.` : 'The solver rarely picks it, but it costs almost nothing.'
         : `Best is ${esc(best.toLowerCase())}. ${reason(s, e)}`;
       panel = `<div role="status"><h2 class="${g.good ? '' : 'bad'}">${head}</h2><p>${why}</p></div>
-        <ul class="bars costs">${s.actions.map((x, k) => [x, k]).reverse().map(([x, k]) => `<li>${esc(label(s, x))}<i><b style="width:${e[1][k] * 100}%;background:${COLORS[kindIndex(x.kind) + (kindIndex(x.kind) === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]}"></b></i><span>${pc(e[1][k])}</span><span class="cost">${evs[0] - e[2][k] < 0.005 ? 'Best' : `−${(evs[0] - e[2][k]).toFixed(2)} bb`}</span><em>${k === cur.picked ? 'You' : ''}</em></li>`).join('')}</ul>
-        <div class="row">${s.board ? '' : '<button class="big line" id="see">Whole range</button>'}<button class="big light" id="next">${cur.at + 1 === cur.q.length ? 'Finish' : 'Next hand'}</button></div>`;
+        <ul class="bars costs">${s.actions.map((x, k) => [x, k]).reverse().map(([x, k]) => `<li>${esc(label(s, x))}<i><b style="width:${e[1][k] * 100}%;background:${color(s, k)}"></b></i><span>${pc(e[1][k])}</span><span class="cost">${evs[0] - e[2][k] < 0.005 ? 'Best' : `−${(evs[0] - e[2][k]).toFixed(2)} bb`}</span><em>${k === cur.picked ? 'You' : ''}</em></li>`).join('')}</ul>
+        <div class="row"><button class="big line" id="see">Whole range</button><button class="big light" id="next">${cur.at + 1 === cur.q.length ? 'Finish' : 'Next hand'}</button></div>`;
     }
     shown = Date.now();
     view.innerHTML = `<div class="top"><h1>${esc(groupName(gid(s)))}</h1><p>${cur.at + 1} of ${cur.q.length}</p></div>${table(s, i.cards)}<div class="panel">${panel}</div>`;
     if (!done) view.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => act(+b.dataset.a)));
-    else { $('next').onclick = next; $('next').focus({ preventScroll: true }); if (!s.board) $('see').onclick = () => range(s, i.h); }
+    else { $('next').onclick = next; $('next').focus({ preventScroll: true }); $('see').onclick = () => (s.board ? flopRange : range)(s, i.h); }
   }
   const past = (y) => y.replace(/^Fold/, 'Folded').replace(/^Call/, 'Called').replace(/^Check/, 'Checked').replace(/^Raise/, 'Raised').replace(/^All in/, 'Went all in');
   function mistake(it) {
@@ -388,6 +390,14 @@
     $('keep').onclick = () => { d.close(); go('practice'); };
     $('swap').onclick = () => { d.close(); begin(g); };
     $('cancel').onclick = () => d.close();
+    d.showModal();
+  }
+  function flopRange(s, hand) {
+    const d = $('range'), mine = T.handType(hand, s.board), order = s.actions.map((_, k) => k).reverse(), NAME = ['A pair or better', 'A draw', 'Nothing yet'];
+    d.innerHTML = `<h2 id="range-title">${esc(groupName(gid(s)))}</h2><p class="sub">What the solver does here with each type of hand</p>
+      <ul class="types">${T.flopTypes(s).map((t) => `<li${t.type === mine ? ' class="mine"' : ''}><p><b>${NAME[t.type]}</b><span>${pc(t.share)} of hands${t.type === mine ? ', including yours' : ''}</span></p><div>${order.filter((k) => t.mix[k] >= 0.005).map((k) => `<i style="width:${t.mix[k] * 100}%;background:${color(s, k)}" role="img" aria-label="${esc(label(s, s.actions[k]))} ${pc(t.mix[k])}">${t.mix[k] >= 0.11 ? pc(t.mix[k]) : ''}</i>`).join('')}</div></li>`).join('')}</ul>
+      <div class="key">${order.map((k) => `<span><i style="background:${color(s, k)}"></i>${esc(label(s, s.actions[k]))}</span>`).join('')}</div><button class="big light" id="close">Close</button>`;
+    $('close').onclick = () => d.close();
     d.showModal();
   }
   function range(s, hand) {

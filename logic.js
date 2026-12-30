@@ -70,6 +70,32 @@
     }
     return out;
   }
+  // What a hand has on the flop: 0 a pair or better, 1 a draw (four to a flush, or one card short of a straight), 2 nothing yet.
+  // Pairs, flushes and draws that lie wholly on the board don't count, since everyone has those.
+  function handType(h, board) {
+    const cut = (x) => x.match(/../g), rank = (c) => '23456789TJQKA'.indexOf(c[0]), H = cut(h), B = cut(board), hr = H.map(rank), br = B.map(rank), all = [...H, ...B];
+    if (hr[0] === hr[1] || hr.some((x) => br.includes(x))) return 0;
+    let draw = false;
+    for (const s of 'shdc') {
+      const n = all.filter((c) => c[1] === s).length;
+      if (n === 5) return 0;
+      if (n === 4) draw = true;
+    }
+    const low = (x) => (x === 12 ? [12, -1] : [x]), have = new Set(all.flatMap((c) => low(rank(c)))), mine = new Set(hr.flatMap(low)); // an ace is also low
+    for (let from = -1; from <= 8; from++) {
+      const w = [0, 1, 2, 3, 4].map((i) => from + i), n = w.filter((x) => have.has(x)).length;
+      if (n === 5) return 0;
+      if (n === 4 && w.some((x) => mine.has(x))) draw = true;
+    }
+    return draw ? 1 : 2;
+  }
+  // How often the solver takes each action with each of those types, weighted by how often the hands get here.
+  function flopTypes(spot) {
+    const out = [0, 1, 2].map((type) => ({ type, w: 0, mix: spot.actions.map(() => 0) }));
+    for (const [h, e] of Object.entries(spot.hands)) { const o = out[handType(h, spot.board)]; o.w += e[0]; e[1].forEach((p, i) => (o.mix[i] += p * e[0])); }
+    const all = out.reduce((t, o) => t + o.w, 0);
+    return out.filter((o) => o.w / all >= 0.005).map((o) => ({ type: o.type, share: o.w / all, mix: o.mix.map((x) => x / o.w) }));
+  }
   // Hands that were missed, waiting to be dealt again. A hand is due at once, then 1, 3 and 7 days after each good answer.
   // Only an answer given when the hand was due counts, so drilling it on the same day can't clear it. Small slips leave sooner.
   function reviews(sessions, now) {
@@ -166,5 +192,5 @@
     return list.filter((s) => s && str(s.id, /^s\d+$/) && num(s.start) && Array.isArray(s.items) && s.items.length && s.items.length <= SESSION && s.items.every(ok))
       .map((s) => ({ id: s.id, start: s.start, kind: ['daily', 'focus', 'replay'].includes(s.kind) ? s.kind : 'daily', items: s.items.map(({ s: a, g, h, x, k, a: act, c, l, w, m, t, y }) => ({ s: a, g, h, x, k, a: act, c, l, w, m, t, y })) }));
   }
-  root.T = { WINDOW, average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
+  root.T = { WINDOW, handType, flopTypes, average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
 })(typeof window === 'undefined' ? globalThis : window);
