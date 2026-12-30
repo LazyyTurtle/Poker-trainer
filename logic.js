@@ -112,10 +112,10 @@
     }
     return w.map((x) => ({ n: x.n, per100: x.n ? (x.l / x.n) * 100 : null }));
   }
-  // Every hand counts once, so a week with few hands barely moves it.
-  function average(weeks) {
-    const n = weeks.reduce((s, w) => s + w.n, 0);
-    return { n, per100: n ? weeks.reduce((s, w) => s + w.n * (w.per100 || 0), 0) / n : null };
+  // The same measure over every random check hand ever played.
+  function average(sessions) {
+    const r = answers(sessions).filter((it) => it.k === 'r');
+    return { n: r.length, per100: r.length ? (r.reduce((s, it) => s + it.l, 0) / r.length) * 100 : null };
   }
   function merge(a, b) {
     const m = new Map(a.map((s) => [s.id, s]));
