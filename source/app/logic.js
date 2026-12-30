@@ -131,16 +131,30 @@
     for (const g of thin) rows.push({ g: g.id, n: 1, test: true });
     return { baseline: false, sure: top.every((g) => g.sure), reviews: due, waiting, random: RANDOM, rows };
   }
+  // How likely a spot is as a random check hand. Flops share the weight the first 25 boards (button against big blind) had,
+  // however many boards there are, so the progress bars keep measuring the same mix of hands.
+  function checkWeight(spots) {
+    const root = (l) => l.reduce((t, s) => t + Math.sqrt(s.prob), 0), flop = spots.filter((s) => s.board);
+    const f = flop.length ? root(flop.filter((s) => s.vs === 'BTN' || s.seat === 'BTN')) / root(flop) : 1;
+    return (s) => Math.sqrt(s.prob) * (s.board ? f : 1);
+  }
   // A queue of {spot, k}: k is r (random check hand), w (chosen spot) or v (a hand you missed, with its hand).
   function queue(spots, sessions, now, rnd, only) {
     const by = (g) => spots.filter((s) => gid(s) === g), q = [];
     const from = (g) => weighted(by(g), (s) => s.prob + 0.002, rnd);
-    if (only) for (let i = 0; i < SESSION; i++) q.push({ s: from(only).id, k: 'w' });
+    if (only === 'flop') {
+      // Flop hands only: missed ones first, then every flop situation, leaning towards the ones that cost the most.
+      const flop = spots.filter((s) => s.board), ids = new Set(flop.map((s) => s.id)), gs = Object.values(groups(flop, sessions, now));
+      for (const r of reviews(sessions, now).filter((r) => ids.has(r.s)).slice(0, REVIEWS)) q.push({ s: r.s, k: 'v', h: r.h });
+      for (const g of gs) q.push({ s: from(g.id).id, k: 'w' });
+      while (q.length < SESSION) q.push({ s: from(weighted(gs, (g) => g.score, rnd).id).id, k: 'w' });
+    } else if (only) for (let i = 0; i < SESSION; i++) q.push({ s: from(only).id, k: 'w' });
     else {
       const p = plan(spots, sessions, now), ids = new Set(spots.map((s) => s.id));
       for (const r of reviews(sessions, now).filter((r) => ids.has(r.s)).slice(0, p.reviews)) q.push({ s: r.s, k: 'v', h: r.h });
       for (const r of p.rows) for (let i = 0; i < r.n; i++) q.push({ s: from(r.g).id, k: 'w' });
-      while (q.length < SESSION) q.push({ s: weighted(spots, (s) => Math.sqrt(s.prob), rnd).id, k: 'r' });
+      const w = checkWeight(spots);
+      while (q.length < SESSION) q.push({ s: weighted(spots, w, rnd).id, k: 'r' });
     }
     for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
     return q;
@@ -192,5 +206,5 @@
     return list.filter((s) => s && str(s.id, /^s\d+$/) && num(s.start) && Array.isArray(s.items) && s.items.length && s.items.length <= SESSION && s.items.every(ok))
       .map((s) => ({ id: s.id, start: s.start, kind: ['daily', 'focus', 'replay'].includes(s.kind) ? s.kind : 'daily', items: s.items.map(({ s: a, g, h, x, k, a: act, c, l, w, m, t, y }) => ({ s: a, g, h, x, k, a: act, c, l, w, m, t, y })) }));
   }
-  root.T = { WINDOW, handType, flopTypes, average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
+  root.T = { WINDOW, checkWeight, handType, flopTypes, average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -57,7 +57,9 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 - 50 spots exported: 5 opens, 15 against an open, 15 against a 3-bet and 15 against a 4-bet.
 
 **Flop**
-- Button against big blind in a single-raised pot, on 25 boards listed in `tools/flops.py`.
+- Big blind calling one raise: 25 boards against the button, and 12 each against the cutoff, hijack and under the gun. The boards are in `tools/flops_bb.py`.
+- Values assume the player follows each action up as well as possible (`/api/exploit` in GTOpen, which its own practice mode uses). Until 30 December 2026 they came from `/api/node`, which assumes the solver's own follow-up. That is untrained after plays it never makes, so some flop mistakes looked several bb too expensive. Results saved before then keep their old costs.
+- Flops make up about 14% of the random check hands however many boards there are (`checkWeight` in `app/logic.js`), so the progress bars stay comparable.
 - Each board gives 3 decisions: the button after a check, and the big blind against each of two bet sizes (33% and 75% of the pot).
 - Solved to the river with few bet sizes. Remaining error is 0.30% to 0.59% of the pot.
 - There are no turn or river decisions in the app.
@@ -76,12 +78,12 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 
 ```
 app/            index.html, style.css, logic.js (rules), app.js (screens, saving)
-app/data/       raw solver output: preflop.json and one flop-<board>.json per flop
+app/data/       raw solver output: preflop.json and one flop file each: flop-<board>.json against the button, flop-<seat>-<board>.json against the others
 pwa-src/        home screen extras: pwa.js, sw.js, icon.svg, icons/, fonts/ (Barlow, OFL)
 tools/build.py  app/ -> dist/   the version inside Claude
 tools/pwa.py    dist/ -> pwa/   the home screen version, with a version stamp in sw.js
 tools/test.sh   builds both and runs every test
-tools/gt.py, trial.py, export_pre.py, flops.py   solver scripts
+tools/gt.py, trial.py, export_pre.py, flops_bb.py   solver scripts
 tools/icons.js  redraws the icon PNGs from icon.svg
 vercel/         the two files used to deploy
 ```
@@ -94,7 +96,7 @@ vercel/         the two files used to deploy
 
 **A hand** inside a spot: `[reach, [frequency per action], [value in bb per action]]`, with an extra `1` at the end if it must not be dealt. Preflop hands are classes such as `AKs`. Flop hands are exact cards such as `Kc9s`.
 
-`flops.json` lists the flop spots without their hands. The hands load from `flop-<board>.json` when first needed.
+`flops.json` lists the flop spots without their hands. The hands load from the flop's own file when first needed. Button spots keep their first ids (`vs-cbet-BB-<board>-1`), and the others name the raiser (`vs-cbet-BB-CO-<board>-1`). `vs` is the other player.
 
 **Saved results**: a list of sessions, `{id, start, kind, items}`. `kind` is `daily`, `focus` or `replay`. Each item is one answer:
 
@@ -150,16 +152,16 @@ Needed if the stakes, rake, stack size or bet sizes change.
 
 1. Install Rust 1.98 or later, clone GTOpen at the commit above, and run `cargo build --release -p server`.
 2. From the GTOpen folder, start `./target/release/gto-server`. It listens on port 3737.
-3. Change the settings in `tools/gt.py`. The flop rake is set separately in `tools/flops.py`, and the game description shown in the app is in `tools/export_pre.py`.
+3. Change the settings in `tools/gt.py`. The flop rake is set separately in `tools/flops_bb.py`, and the game description shown in the app is in `tools/export_pre.py`.
 4. From `tools/`, run these in order:
    ```
    python3 trial.py '[1,2]' 900      # preflop solve, about 7 minutes on 4 cores
    python3 export_pre.py             # writes app/data/preflop.json
-   python3 flops.py 0 25 0.6 400     # 25 flops, about 20 minutes, up to 1 GB of memory
+   python3 flops_bb.py ../flops_new   # 61 flops, about an hour, up to 2 GB; copy them to app/data after
    ```
 5. Build, test and release as above.
 
-`flops.py` takes its ranges from the preflop solve held in the running server, so don't restart the server in between.
+`flops_bb.py` takes its ranges from `app/data/preflop.json`, so it also runs on its own. If it stops, run it again and it carries on with the flops that are missing.
 
 ## 10. Known problems and limits
 

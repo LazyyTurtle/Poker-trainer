@@ -4,7 +4,9 @@ R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); A=R+'/app/'; D=R+
 shutil.rmtree(D,ignore_errors=True); os.makedirs(D+'data')
 for f in('index.html','style.css','logic.js','hands.js','app.js','data/preflop.json'): shutil.copy(A+f,D+f)
 pre={s['id']:s for s in json.load(open(A+'data/preflop.json'))['spots']}
-bb=pre['vs-open-BB-BTN']; srp=bb['prob']*[a['freq'] for a in bb['actions'] if a['kind']=='call'][0]
+def srp(seat):
+    # how often this seat opens and only the big blind calls
+    bb=pre['vs-open-BB-'+seat]; return bb['prob']*[a['freq'] for a in bb['actions'] if a['kind']=='call'][0]
 def flag(hands):
     # Where the solver's frequencies and values disagree it has not settled yet: show the hand in the grid, never deal it.
     n=0
@@ -15,16 +17,19 @@ def flag(hands):
 P=json.load(open(A+'data/preflop.json')); c=[(flag(s['hands']),len(s['hands'])) for s in P['spots']]
 json.dump(P,open(D+'data/preflop.json','w'),separators=(",",":")); print('preflop hands held back',sum(x for x,_ in c),'of',sum(y for _,y in c),'fewest left in a spot',min(y-x for x,y in c))
 files=sorted(glob.glob(A+'data/flop-*.json')); spots=[]
+boards={}
+for f in files: k=json.load(open(f)).get('vs','BTN'); boards[k]=boards.get(k,0)+1
 for f in files:
-    d=json.load(open(f)); out=[]; cb=d['nodes'][0]
+    d=json.load(open(f)); o=d.get('vs','BTN'); at='' if o=='BTN' else o+'-'; out=[]; cb=d['nodes'][0]
     for i,n in enumerate(d['nodes']):
         bets=[a for a in cb['actions'] if a['kind']!='check']
-        p=srp/len(files)*(1 if n['sit']=='cbet' else bets[i-1]['freq'])
-        id_=f"{n['sit']}-{n['seat']}-{d['board']}"+(f"-{i}" if i else "")
-        spots.append({"id":id_,"sit":n['sit'],"seat":n['seat'],"board":d['board'],"prob":round(p,6),"pot":n['pot'],"bet":round(n['put'][1]-n['put'][0],2),
+        p=srp(o)/boards[o]*(1 if n['sit']=='cbet' else bets[i-1]['freq'])
+        # button spots keep the ids they always had, so saved results still match
+        id_=f"{n['sit']}-{n['seat']}-{at if n['seat']=='BB' else ''}{d['board']}"+(f"-{i}" if i else "")
+        spots.append({"id":id_,"sit":n['sit'],"seat":n['seat'],"vs":o if n['seat']=='BB' else 'BB',"board":d['board'],"prob":round(p,6),"pot":n['pot'],"bet":round(n['put'][1]-n['put'][0],2),
           "actions":[{"kind":a['kind'],"amount":round(a['amount'],2),"freq":a['freq']} for a in n['actions']]})
         out.append({"id":id_,"hands":n['hands']})
-    [flag(o['hands']) for o in out]
-    json.dump(out,open(D+f"data/flop-{d['board']}.json",'w'),separators=(",",":"))
+    held=[x+flag(q['hands']) for x,q in zip([0]*len(out),out)]; low=min(len(q['hands'])-h for q,h in zip(out,held)); assert low>=60,(f,low)
+    json.dump(out,open(D+f"data/flop-{at}{d['board']}.json",'w'),separators=(",",":"))
 json.dump({"spots":spots},open(D+'data/flops.json','w'),separators=(",",":"))
-print(len(files),'boards',len(spots),'flop spots',sum(os.path.getsize(x) for x in glob.glob(D+'data/*'))//1024,'KB')
+print(boards,len(spots),'flop spots',sum(os.path.getsize(x) for x in glob.glob(D+'data/*'))//1024,'KB')

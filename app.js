@@ -168,7 +168,8 @@
   const getJSON = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); };
   async function hands(spot) {
     if (spot.hands) return spot;
-    const f = await (flopFiles[spot.board] ||= getJSON(`data/flop-${spot.board}.json`).catch((e) => { delete flopFiles[spot.board]; throw e; }));
+    const o = spot.seat === 'BB' ? spot.vs : spot.seat, k = (o === 'BTN' ? '' : o + '-') + spot.board; // who raised before the flop
+    const f = await (flopFiles[k] ||= getJSON(`data/flop-${k}.json`).catch((e) => { delete flopFiles[k]; throw e; }));
     for (const n of f) byId[n.id].hands = n.hands;
     return spot;
   }
@@ -190,12 +191,12 @@
     return [h[0] + o[0], h[1] + (h[2] === 's' ? o[0] : o[1])];
   }
   function situation(s) {
-    const o = SEAT_NAMES[s.vs || 'BTN'];
+    const o = SEAT_NAMES[s.vs];
     if (s.sit === 'open') return s.seat === 'UTG' ? 'You act first' : 'Folded to you';
     if (s.sit === 'vs-open') return `${o} raises to ${bb(s.invested[SEATS.indexOf(s.vs)])} bb`;
     if (s.sit === 'vs-3bet') return `${o} 3-bets to ${bb(s.invested[SEATS.indexOf(s.vs)])} bb`;
     if (s.sit === 'vs-4bet') return `${o} 4-bets to ${bb(s.invested[SEATS.indexOf(s.vs)])} bb`;
-    return s.sit === 'cbet' ? 'Big blind checks to you' : `Button bets ${bb(s.bet)} bb`;
+    return s.sit === 'cbet' ? 'Big blind checks to you' : `${o} bets ${bb(s.bet)} bb`;
   }
 
   /* ---------- table ---------- */
@@ -207,7 +208,7 @@
       let cls = 'seat', t = 'Folded';
       if (s.board) {
         if (k === 0) t = s.seat === 'BB' ? 'You checked' : 'You raised before the flop';
-        else if (p === 'BB' || p === 'BTN') { cls += s.sit === 'cbet' ? ' in' : ' hot'; t = s.sit === 'cbet' ? 'Checks' : 'Bets ' + bb(s.bet); }
+        else if (p === s.vs) { cls += s.sit === 'cbet' ? ' in' : ' hot'; t = s.sit === 'cbet' ? 'Checks' : 'Bets ' + bb(s.bet); }
       } else {
         const put = s.invested[i];
         if (k === 0) t = put ? (s.sit === 'open' || s.sit === 'vs-open' ? `Posted ${bb(put)} bb` : `Raised to ${bb(put)} bb`) : '100 bb';
@@ -298,10 +299,10 @@
       : p.rows.filter((r) => !r.test).map((r) => li(r.n, groupName(r.g))).join('') + (tests ? li(tests, 'Spots you’ve tested least') : '') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress');
     view.innerHTML = `${warning()}<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${b ? reminder(b, now) : ''}${streakBox(now)}
       <section class="felt"><h1>${going ? `Hand ${cur.at + 1} of ${cur.q.length}` : '20 hands'}</h1><p>${going ? 'You have a session open.' : p.baseline ? `Finding your level: ${p.done} of ${p.need} hands played` : p.sure ? 'Picked from where you lose the most' : 'Best guess so far at where you lose the most'}</p>
-      ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<details class="in"><summary>What’s in it</summary><ul>${rows}</ul></details><button class="big" id="start">Start</button>`}</section>
+      ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<details class="in"><summary>What’s in it</summary><ul>${rows}</ul></details><button class="big" id="start">Start</button><button class="big line" id="flop" style="margin-top:10px">Flop hands only</button>`}</section>
       <section><h2>Your progress</h2><p class="sub" style="margin:2px 0 14px">Big blinds lost per 100 random hands</p>
       ${avg.n ? `<p class="verdict">${verdict}</p><p class="sub" style="margin:2px 0 14px">${why}</p><ul class="bars trend">${bar(tr.last.n < T.WINDOW ? `Last ${tr.last.n} hand${tr.last.n === 1 ? '' : 's'}` : `Last ${T.WINDOW} hands`, tr.last, 'var(--gold)', true)}${full ? bar(`${T.WINDOW} before that`, tr.before, 'var(--edge)') : ''}${avg.n > T.WINDOW ? bar('All time', avg, 'var(--sky)') : ''}</ul>` : '<p class="note">Play a session and your first result shows up here.</p>'}</section>
-      <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are button against big blind on ${about.flops} boards, solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
+      <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are the big blind calling a raise from the button, cutoff, hijack or under the gun, on ${about.flops} boards. They were solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
       ${b ? backupMenu(b, now) : ''}
       <details${moved ? ' open' : ''}><summary>Move your results</summary><p>Use this to carry your hands and streak to another copy of the trainer. Tap Copy results in the old one, then Paste results in the new one.</p><div class="row"><button class="big line" id="copy">Copy results</button><button class="big line" id="paste">Paste results</button></div><textarea id="code" aria-label="Results code" rows="3" hidden autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><p id="moved" role="status">${esc(moved)}</p></details>`;
     moved = '';
@@ -312,6 +313,7 @@
     if (window.PWA) { const h = PWA.hint(); if (h) view.insertAdjacentHTML('afterbegin', h); }
     $('start').onclick = () => begin();
     if (going) $('resume').onclick = () => go('practice');
+    else $('flop').onclick = () => begin('flop');
   }
   // The bigger of two raises gets its own colour.
   const color = (s, k) => { const i = kindIndex(s.actions[k].kind); return COLORS[i + (i === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]; };
@@ -355,7 +357,7 @@
   const past = (y) => y.replace(/^Fold/, 'Folded').replace(/^Call/, 'Called').replace(/^Check/, 'Checked').replace(/^Raise/, 'Raised').replace(/^All in/, 'Went all in');
   function mistake(it) {
     const s = byId[it.s];
-    return `<div class="pair">${cardsOf(it.x).map(card).join('')}</div><div><b>${esc(past(it.y))}${s && s.sit !== 'open' ? ' against the ' + SEAT_NAMES[s.vs || (s.seat === 'BB' ? 'BTN' : 'BB')].toLowerCase().replace(/^under the gun$/, 'UTG player') : ''}</b><span>${esc(groupName(it.g))}${s?.board ? ', ' + cardsOf(s.board).join(' ') : ''}</span></div><strong class="bad">${it.l.toFixed(2)}</strong>`;
+    return `<div class="pair">${cardsOf(it.x).map(card).join('')}</div><div><b>${esc(past(it.y))}${s && s.sit !== 'open' ? ' against the ' + SEAT_NAMES[s.vs].toLowerCase().replace(/^under the gun$/, 'UTG player') : ''}</b><span>${esc(groupName(it.g))}${s?.board ? ', ' + cardsOf(s.board).join(' ') : ''}</span></div><strong class="bad">${it.l.toFixed(2)}</strong>`;
   }
   function summary() {
     const bad = cur.items.filter((x) => x.l > 0).sort((a, b) => b.l - a.l), cost = bad.reduce((s, x) => s + x.l, 0);
