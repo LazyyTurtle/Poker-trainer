@@ -70,4 +70,8 @@ dialog::backdrop{background:#04100fcc}dialog h2,dialog>p{margin:0 6px 6px}
 .warn{flex:none;background:#4A2418;border:2px solid var(--bad);border-radius:14px;padding:14px 14px 14px;margin-bottom:14px}.warn p{margin:6px 0 12px;font-size:15px}
 .costs li{grid-template-columns:86px 1fr 38px 64px 28px;gap:7px}.costs .cost{text-align:right;color:var(--soft);font-weight:600;white-space:nowrap}
 html{background:var(--bg)}body{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
-#app{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}.install{margin-bottom:12px;flex:none;line-height:1.45}.install b{color:var(--ink)}
+#app{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+/* iOS blurs whatever sits near the status bar in a home screen app, unless a solid full-width fixed bar is there. This is that bar, and it keeps the text below it. */
+:root{--gap:20px}@media (max-height:700px){:root{--gap:10px}}
+@media (display-mode:standalone){body::before{content:"";position:fixed;z-index:10;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + var(--gap));background-color:var(--bg)}#app{padding-top:calc(env(safe-area-inset-top) + var(--gap))}}
+.install{margin-bottom:12px;flex:none;line-height:1.45}.install b{color:var(--ink)}

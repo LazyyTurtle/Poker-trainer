@@ -21,7 +21,11 @@ assert 'viewport-fit' in h and 'googleapis' not in h
 open(O+'index.html','w').write(h)
 c=''.join(f'@font-face{{font-family:Barlow;src:url(fonts/barlow-{w}.woff2) format("woff2");font-weight:{w};font-display:swap}}\n' for w in(500,600,700))
 c+=open(O+'style.css').read()+'''html{background:var(--bg)}body{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
-#app{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}.install{margin-bottom:12px;flex:none;line-height:1.45}.install b{color:var(--ink)}
+#app{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+/* iOS blurs whatever sits near the status bar in a home screen app, unless a solid full-width fixed bar is there. This is that bar, and it keeps the text below it. */
+:root{--gap:20px}@media (max-height:700px){:root{--gap:10px}}
+@media (display-mode:standalone){body::before{content:"";position:fixed;z-index:10;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + var(--gap));background-color:var(--bg)}#app{padding-top:calc(env(safe-area-inset-top) + var(--gap))}}
+.install{margin-bottom:12px;flex:none;line-height:1.45}.install b{color:var(--ink)}
 '''
 open(O+'style.css','w').write(c)
 json.dump({"name":"GTO Trainer","short_name":"GTO Trainer","description":"Practise 6-max poker hands against solver answers.","id":"./","start_url":"./","scope":"./","display":"standalone","background_color":"#0F2E33","theme_color":"#0F2E33","icons":[{"src":f"icons/icon-{s}.png","sizes":f"{s}x{s}","type":"image/png"} for s in(192,512)]},open(O+'manifest.webmanifest','w'),indent=1)
