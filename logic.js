@@ -1,0 +1,149 @@
+// Rules of the trainer: which hands to deal, how to price an answer, what the leaks are. No page code here.
+(function (root) {
+  const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+  const SEAT_NAMES = { UTG: 'Under the gun', HJ: 'Hijack', CO: 'Cutoff', BTN: 'Button', SB: 'Small blind', BB: 'Big blind' };
+  const SITS = {
+    open: 'opening', 'vs-open': 'against an open', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
+    cbet: 'on the flop after a check', 'vs-cbet': 'on the flop against a bet',
+  };
+  const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5;
+  const GOOD = 0.05;          // bb: closer than this is as good as the best play
+  const MIXED = 0.1;          // an action the solver takes this often is a right answer
+  const EASY_KEEP = 0.2;      // obvious hands are dealt this often, and count 1/this in averages
+
+  const gid = (s) => s.sit + '-' + s.seat;
+  const groupName = (g) => { const i = g.lastIndexOf('-'); return SEAT_NAMES[g.slice(i + 1)] + ' ' + SITS[g.slice(0, i)]; };
+  const kindIndex = (k) => (k === 'fold' ? 0 : k === 'call' || k === 'check' ? 1 : 2);
+  const combosOf = (h) => (h.length === 4 ? 1 : h.length === 2 ? 6 : h[2] === 's' ? 4 : 12);
+
+  function grade(entry, a) {
+    const [, mix, evs] = entry;
+    const best = Math.max(...evs), raw = best - evs[a];
+    const good = mix[a] >= MIXED || raw <= GOOD;
+    return { good, loss: good ? 0 : Math.round(raw * 1000) / 1000, best: evs.indexOf(best), main: mix.indexOf(Math.max(...mix)) };
+  }
+  function easy(entry) {
+    const [, mix, evs] = entry, m = Math.max(...mix);
+    if (m < 0.98) return false;
+    const s = [...evs].sort((x, y) => y - x);
+    return s[0] - s[1] > 0.25;
+  }
+  function pickHand(spot, rnd) {
+    const list = Object.entries(spot.hands).filter(([, e]) => !e[3]).map(([h, e]) => [h, e[0] * combosOf(h) * (easy(e) ? EASY_KEEP : 1), e]);
+    let x = rnd() * list.reduce((s, l) => s + l[1], 0);
+    for (const l of list) { x -= l[1]; if (x <= 0) return { hand: l[0], w: easy(l[2]) ? 1 / EASY_KEEP : 1 }; }
+    const l = list[list.length - 1];
+    return { hand: l[0], w: easy(l[2]) ? 1 / EASY_KEEP : 1 };
+  }
+  function weighted(list, weight, rnd) {
+    let x = rnd() * list.reduce((s, l) => s + weight(l), 0);
+    for (const l of list) { x -= weight(l); if (x <= 0) return l; }
+    return list[list.length - 1];
+  }
+  const answers = (sessions) => sessions.flatMap((s) => s.items).sort((a, b) => a.t - b.t);
+
+  // Per group: how often it comes up, what it costs, and which way the mistakes lean.
+  function groups(spots, sessions) {
+    const out = {};
+    for (const s of spots) {
+      const g = (out[gid(s)] ||= { id: gid(s), sit: s.sit, seat: s.seat, per100: 0, n: 0, sw: 0, swl: 0, you: [0, 0, 0], solver: [0, 0, 0], bad: 0 });
+      g.per100 += (s.prob / 6) * 100;
+    }
+    for (const it of answers(sessions)) {
+      const g = out[it.g];
+      if (!g) continue;
+      g.n++; g.sw += it.w; g.swl += it.w * it.l; g.you[it.c]++; if (it.l > 0) g.bad++;
+      it.m.forEach((p, i) => (g.solver[i] += p / 100));
+    }
+    for (const g of Object.values(out)) {
+      g.avg = g.sw ? g.swl / g.sw : 0;
+      g.cost = g.avg * g.per100;
+      g.sure = g.n >= ENOUGH;
+      g.score = ((g.swl + 0.4) / (g.sw + 10)) * Math.sqrt(g.per100);
+      if (g.n) {
+        const d = g.you.map((y, i) => (y - g.solver[i]) / g.n);
+        const i = d.reduce((b, x, k) => (Math.abs(x) > Math.abs(d[b]) ? k : b), 0);
+        g.lean = { kind: i, you: Math.round((g.you[i] / g.n) * 100), solver: Math.round((g.solver[i] / g.n) * 100) };
+      }
+    }
+    return out;
+  }
+  function reviews(sessions, now) {
+    const m = new Map();
+    for (const it of answers(sessions)) {
+      const k = it.s + '|' + it.h, r = m.get(k);
+      if (it.l > 0) m.set(k, { s: it.s, h: it.h, l: it.l, step: 0, due: it.t });
+      else if (r) { r.step++; r.due = it.t + [1, 3, 7][r.step - 1] * DAY; if (r.step > 3) m.delete(k); }
+    }
+    return [...m.values()].filter((r) => r.due <= now).sort((a, b) => b.l - a.l);
+  }
+  // What today's session is made of. The same history always gives the same plan.
+  function plan(spots, sessions, now) {
+    const gs = Object.values(groups(spots, sessions)), n = gs.reduce((s, g) => s + g.n, 0);
+    const rows = [], due = Math.min(REVIEWS, reviews(sessions, now).length);
+    let left = SESSION - RANDOM - due;
+    if (n < BASELINE) {
+      return { baseline: true, done: n, need: BASELINE, reviews: due, random: RANDOM, rows: [...gs].sort((a, b) => a.n - b.n || b.per100 - a.per100).slice(0, left).map((g) => ({ g: g.id, n: 1 })) };
+    }
+    const top = [...gs].sort((a, b) => b.score - a.score).slice(0, 3), share = [0.5, 0.3];
+    top.forEach((g, i) => { const k = i < 2 ? Math.round((SESSION - RANDOM - due) * share[i]) : left; rows.push({ g: g.id, n: k }); left -= k; });
+    return { baseline: false, reviews: due, random: RANDOM, rows };
+  }
+  // A queue of {spot, k}: k is r (random check hand), w (chosen spot) or v (a hand you missed, with its hand).
+  function queue(spots, sessions, now, rnd, only) {
+    const by = (g) => spots.filter((s) => gid(s) === g), q = [];
+    const from = (g) => weighted(by(g), (s) => s.prob + 0.002, rnd);
+    if (only) for (let i = 0; i < SESSION; i++) q.push({ s: from(only).id, k: 'w' });
+    else {
+      const p = plan(spots, sessions, now), ids = new Set(spots.map((s) => s.id));
+      for (const r of reviews(sessions, now).filter((r) => ids.has(r.s)).slice(0, p.reviews)) q.push({ s: r.s, k: 'v', h: r.h });
+      for (const r of p.rows) for (let i = 0; i < r.n; i++) q.push({ s: from(r.g).id, k: 'w' });
+      while (q.length < SESSION) q.push({ s: weighted(spots, (s) => Math.sqrt(s.prob), rnd).id, k: 'r' });
+    }
+    for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
+    return q;
+  }
+  // Loss on random check hands only, so practising hard spots never looks like getting worse.
+  function trend(sessions, now, start) {
+    const w = [0, 1, 2, 3].map(() => ({ n: 0, l: 0 }));
+    for (const it of answers(sessions)) if (it.k === 'r') {
+      const i = it.t >= start ? 0 : Math.ceil((start - it.t) / (7 * DAY));
+      if (i < 4) { w[i].n++; w[i].l += it.l; }
+    }
+    return w.map((x) => ({ n: x.n, per100: x.n ? (x.l / x.n) * 100 : null }));
+  }
+  function merge(a, b) {
+    const m = new Map(a.map((s) => [s.id, s]));
+    for (const s of b) { const o = m.get(s.id); if (!o || s.items.length > o.items.length) m.set(s.id, s); }
+    return [...m.values()].sort((x, y) => x.start - y.start);
+  }
+  // Days in a row with a finished 20-hand session, on the local calendar. One missed day per Monday-to-Sunday week is forgiven.
+  function streak(sessions, now) {
+    const at = (t, back) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back); };
+    const key = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    const done = new Set(sessions.filter((s) => s.items.length >= SESSION).map((s) => key(at(s.items[SESSION - 1].t, 0))));
+    const first = Math.min(...done), wd = (at(now, 0).getDay() + 6) % 7, today = done.has(key(at(now, 0)));
+    const saved = new Set(), weeks = new Set();
+    let days = today ? 1 : 0, pending = [];
+    for (let i = 1; ; i++) {
+      const d = at(now, i), k = key(d);
+      if (!(k >= first)) break;
+      if (done.has(k)) { days++; pending.forEach((x) => saved.add(x)); pending = []; continue; }
+      const monday = key(at(d.getTime(), (d.getDay() + 6) % 7));
+      if (weeks.has(monday)) break;
+      weeks.add(monday); pending.push(k); // kept only if the streak goes on past it
+    }
+    const week = [0, 1, 2, 3, 4, 5, 6].map((i) => { const k = key(at(now, wd - i)); return done.has(k) ? 'on' : i === wd ? 'today' : i > wd ? 'next' : saved.has(k) ? 'saved' : 'off'; });
+    return { days, today, week, wd };
+  }
+  // Results that came from a pasted code: keep only what has the right shape.
+  function clean(list) {
+    const num = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0, str = (x, re) => typeof x === 'string' && x.length < 60 && re.test(x);
+    const ok = (i) => i && str(i.s, /^[\w-]+$/) && str(i.g, /^[\w-]+$/) && str(i.h, /^[2-9TJQKAshdco]+$/) && str(i.x, /^([2-9TJQKA][shdc]){2}$/) && str(i.k, /^[rwv]$/) && str(i.y, /^[\w\s.-]+$/)
+      && [i.a, i.l, i.w, i.t].every(num) && [0, 1, 2].includes(i.c) && Array.isArray(i.m) && i.m.length === 3 && i.m.every(num);
+    if (!Array.isArray(list)) return [];
+    return list.filter((s) => s && str(s.id, /^s\d+$/) && num(s.start) && Array.isArray(s.items) && s.items.length && s.items.length <= SESSION && s.items.every(ok))
+      .map((s) => ({ id: s.id, start: s.start, kind: ['daily', 'focus', 'replay'].includes(s.kind) ? s.kind : 'daily', items: s.items.map(({ s: a, g, h, x, k, a: act, c, l, w, m, t, y }) => ({ s: a, g, h, x, k, a: act, c, l, w, m, t, y })) }));
+  }
+  root.T = { clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
+})(typeof window === 'undefined' ? globalThis : window);
