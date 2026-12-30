@@ -13,13 +13,13 @@ const U='http://localhost:8123';
 const watch=(p,e)=>{p.on('pageerror',x=>e.push(x.message));p.on('console',m=>m.type()==='error'&&e.push(m.text()))};const errs=[];
 // old copy with the real saved hands gives a code
 const a=await b.newContext(opt),pa=await a.newPage();watch(pa,errs);await pa.addInitScript(s=>localStorage['pt.sessions']??=JSON.stringify(s),real);await pa.goto(U+APP);await pa.waitForSelector('#start');
-await pa.click('details:last-of-type summary');await pa.click('#copy');await pa.waitForFunction(()=>/Copied/.test(document.getElementById('moved').textContent));const code=await pa.evaluate(()=>navigator.clipboard.readText());console.log('code length',code.length,'for',real.length,'sessions');const sa=await pa.evaluate(()=>document.querySelector('.streak').innerText);await a.close();
+await pa.click('#view>details:last-of-type summary');await pa.click('#copy');await pa.waitForFunction(()=>/Copied/.test(document.getElementById('moved').textContent));const code=await pa.evaluate(()=>navigator.clipboard.readText());console.log('code length',code.length,'for',real.length,'sessions');const sa=await pa.evaluate(()=>document.querySelector('.streak').innerText);await a.close();
 // a fresh phone that already visited the OLD app first
 const c=await b.newContext(opt),p=await c.newPage();const e2=[];if(OLDS){cur=OLDS;await p.goto(U+BASE);await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForTimeout(800);assert.equal(await p.title(),'Preflop trainer');await p.evaluate(()=>localStorage.setItem('old','kept'))}
 watch(p,e2);cur=ROOT;await p.goto(U+APP).catch(()=>{});await p.waitForFunction(()=>document.title==='Poker trainer',null,{timeout:15000});if(OLDS){console.log('old app replaced itself on the first open');assert.equal(await p.evaluate(()=>localStorage.old),'kept')}await p.waitForSelector('.install');await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:SH+'/p-safari.png'});
 await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>navigator.serviceWorker.controller);
 // wrong text, then the code
-await p.click('details:last-of-type summary');await p.evaluate(()=>navigator.clipboard.writeText('hello'));await p.click('#paste');await p.waitForSelector('#code:not([hidden])');assert.match(await p.textContent('#moved'),/isn’t a results code/);
+await p.click('#view>details:last-of-type summary');await p.evaluate(()=>navigator.clipboard.writeText('hello'));await p.click('#paste');await p.waitForSelector('#code:not([hidden])');assert.match(await p.textContent('#moved'),/isn’t a results code/);
 await p.fill('#code',code.slice(0,200));await p.waitForFunction(()=>/full results/.test(document.getElementById('moved').textContent));
 await p.fill('#code',code);await p.waitForFunction(()=>/added/.test(document.getElementById('moved')?.textContent));console.log(await p.textContent('#moved'));
 assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage['pt.sessions']).map(s=>s.items)),[...real].sort((x,y)=>x.start-y.start).map(s=>s.items));assert.equal(await p.evaluate(()=>document.querySelector('.streak').innerText),sa);

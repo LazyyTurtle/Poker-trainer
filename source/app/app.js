@@ -14,7 +14,7 @@
   const card = (c) => `<div class="card${'hd'.includes(c[1]) ? ' red' : ''}" role="img" aria-label="${c[0]} of ${SUITS[c[1]]}">${c[0] === 'T' ? '10' : c[0]}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SUIT[c[1]]}"/></svg></div>`;
   const cardsOf = (t) => t.match(/../g);
 
-  let spots = [], byId = {}, flopFiles = {}, sessions = [], cur = null, tab = 'home', focusGroup = null, store = null, storeId = null, saveState = 'local', about = {}, shown = 0, moved = '', backed = '', thanks = false;
+  let spots = [], byId = {}, flopFiles = {}, sessions = [], cur = null, tab = 'home', focusGroup = null, store = null, storeId = null, saveState = 'local', about = {}, shown = 0, moved = '', backed = '', thanks = false, seat = null;
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const refused = new Set(); // what this device would not store
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); refused.delete(k); if (k === 'pt.sessions') refused.delete('pt.check'); } catch { refused.add(k); } };
@@ -202,9 +202,10 @@
         else if (p === s.vs) { cls += ' hot'; t = (s.sit === 'vs-open' ? 'Raise ' : s.sit === 'vs-3bet' ? '3-bet ' : '4-bet ') + bb(put); }
         else if (s.live[i]) { cls += ' in'; t = put ? `Posted ${bb(put)}` : 'To act'; }
       }
+      const d = p === 'BTN' ? `<i class="dealer${k > 3 ? ' l' : k === 3 ? ' b' : ''}" role="img" aria-label="Dealer button">D</i>` : '';
       return k === 0
-        ? `<div class="seat me" style="left:${x}%;top:${y}%">You, ${SEAT_NAMES[p].toLowerCase()}<small>${t}</small></div>`
-        : `<div class="${cls}" style="left:${x}%;top:${y}%">${p}<small>${t}</small></div>`;
+        ? `<div class="seat me" style="left:${x}%;top:${y}%">You, ${SEAT_NAMES[p].toLowerCase()}<small>${t}</small>${d}</div>`
+        : `<div class="${cls}" style="left:${x}%;top:${y}%">${p}<small>${t}</small>${d}</div>`;
     }).join('');
     return `<div class="table"><div class="oval"></div>${seats}<div class="mid${s.board ? '' : ' low'}"><div class="pot">Pot ${bb(s.pot)} bb</div>${s.board ? `<div class="board">${cardsOf(s.board).map(card).join('')}</div>` : ''}<div class="act">${situation(s)}</div></div><div class="hole">${cards.map(card).join('')}</div></div>`;
   }
@@ -278,13 +279,14 @@
       better: ['You’re getting better', 'You’re losing less than before, by more than luck usually explains.'],
       worse: ['You’ve slipped a bit', 'You’re losing more than before, by more than luck usually explains.'],
     }[tr.verdict];
+    const tests = p.rows.filter((r) => r.test).length;
     const li = (n, t) => `<li><b>${n}</b>${esc(t)}</li>`;
     const rows = p.baseline
       ? li(SESSION - p.random - p.reviews, 'Hands from every kind of spot') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress')
-      : p.rows.map((r) => li(r.n, groupName(r.g))).join('') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress');
+      : p.rows.filter((r) => !r.test).map((r) => li(r.n, groupName(r.g))).join('') + (tests ? li(tests, 'Spots you’ve tested least') : '') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress');
     view.innerHTML = `${warning()}<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${b ? reminder(b, now) : ''}${streakBox(now)}
-      <section class="felt"><h1>${going ? `Hand ${cur.at + 1} of ${cur.q.length}` : '20 hands'}</h1><p>${going ? 'You have a session open.' : p.baseline ? `Finding your level: ${p.done} of ${p.need} hands played` : 'Picked from where you lose the most'}</p>
-      ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<ul>${rows}</ul><button class="big" id="start">Start</button>`}</section>
+      <section class="felt"><h1>${going ? `Hand ${cur.at + 1} of ${cur.q.length}` : '20 hands'}</h1><p>${going ? 'You have a session open.' : p.baseline ? `Finding your level: ${p.done} of ${p.need} hands played` : p.sure ? 'Picked from where you lose the most' : 'Best guess so far at where you lose the most'}</p>
+      ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<details class="in"><summary>What’s in it</summary><ul>${rows}</ul></details><button class="big" id="start">Start</button>`}</section>
       <section><h2>Your progress</h2><p class="sub" style="margin:2px 0 14px">Big blinds lost per 100 random hands</p>
       ${avg.n ? `<p class="verdict">${verdict}</p><p class="sub" style="margin:2px 0 14px">${why}</p><ul class="bars trend">${bar(tr.last.n < T.WINDOW ? `Last ${tr.last.n} hand${tr.last.n === 1 ? '' : 's'}` : `Last ${T.WINDOW} hands`, tr.last, 'var(--gold)', true)}${full ? bar(`${T.WINDOW} before that`, tr.before, 'var(--edge)') : ''}${avg.n > T.WINDOW ? bar('All time', avg, 'var(--sky)') : ''}</ul>` : '<p class="note">Play a session and your first result shows up here.</p>'}</section>
       <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are button against big blind on ${about.flops} boards, solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
@@ -298,6 +300,13 @@
     if (window.PWA) { const h = PWA.hint(); if (h) view.insertAdjacentHTML('afterbegin', h); }
     $('start').onclick = () => begin();
     if (going) $('resume').onclick = () => go('practice');
+  }
+  // One fact from the solved range: how many hands it plays here, and whether this is one of them.
+  function reason(s, e) {
+    const inn = (k) => (s.sit === 'cbet' ? s.actions[k].kind !== 'check' : s.actions[k].kind !== 'fold');
+    const sum = (x) => s.actions.reduce((t, a, k) => t + (inn(k) ? x(a, k) : 0), 0), all = sum((a) => a.freq), me = sum((a, k) => e[1][k]);
+    const verb = s.sit === 'cbet' ? 'bets' : s.sit === 'open' ? 'plays' : 'continues with', some = s.board || s.sit === 'open' || s.sit === 'vs-open' ? 'hands' : 'its hands';
+    return `The solver ${verb} ${pc(all)} of ${some} here, ${me >= 0.9 ? 'and this is one of them' : me <= 0.1 ? 'and this isn’t one of them' : `and this one ${pc(me)} of the time`}.`;
   }
   function practice() {
     if (!cur) {
@@ -317,9 +326,9 @@
       const head = g.good ? `Good ${nm === 'All in' ? 'all-in' : nm.toLowerCase()}` : g.loss < 0.15 ? `Small slip, ${g.loss.toFixed(2)} bb` : `${DONE[nm]} costs ${g.loss.toFixed(2)} bb`;
       const best = label(s, s.actions[g.best]);
       const why = g.good
-        ? cur.picked === g.main ? (f > 0.97 ? 'The solver always does this here.' : close ? 'It’s the solver’s main play, and the next best is worth about the same.' : `It’s the solver’s main play, ${pc(f)} of the time.`)
+        ? cur.picked === g.main ? `${close ? 'This one is close. ' : ''}${reason(s, e)}`
           : f >= 0.1 ? `The solver mixes it in ${pc(f)} of the time.` : 'The solver rarely picks it, but it costs almost nothing.'
-        : f < 0.005 ? `The solver never does this here. Best is ${esc(best.toLowerCase())}.` : `The solver does this ${f < 0.015 ? '1%' : pc(f)} of the time. Best is ${esc(best.toLowerCase())}.`;
+        : `Best is ${esc(best.toLowerCase())}. ${reason(s, e)}`;
       panel = `<div role="status"><h2 class="${g.good ? '' : 'bad'}">${head}</h2><p>${why}</p></div>
         <ul class="bars costs">${s.actions.map((x, k) => [x, k]).reverse().map(([x, k]) => `<li>${esc(label(s, x))}<i><b style="width:${e[1][k] * 100}%;background:${COLORS[kindIndex(x.kind) + (kindIndex(x.kind) === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]}"></b></i><span>${pc(e[1][k])}</span><span class="cost">${evs[0] - e[2][k] < 0.005 ? 'Best' : `−${(evs[0] - e[2][k]).toFixed(2)} bb`}</span><em>${k === cur.picked ? 'You' : ''}</em></li>`).join('')}</ul>
         <div class="row">${s.board ? '' : '<button class="big line" id="see">Whole range</button>'}<button class="big light" id="next">${cur.at + 1 === cur.q.length ? 'Finish' : 'Next hand'}</button></div>`;
@@ -350,18 +359,23 @@
     const nm = kind === 1 ? (g.sit === 'cbet' ? ['check', 'checks'] : ['call', 'calls']) : kind === 2 ? (g.sit === 'cbet' ? ['bet', 'bets'] : w) : w;
     return Math.abs(you - solver) < 4 ? `Your mix matches the solver’s. ${g.bad} of ${g.n} were mistakes.` : `You ${nm[0]} ${you}%. The solver ${nm[1]} ${solver}% with the same hands.`;
   }
+  const size = (v) => { const x = Math.round(v * 10) / 10; return x < 0.5 ? 'Small' : x < 1.5 ? 'Medium' : 'Big'; }; // judged on the number as shown
   function leaks() {
     const gs = Object.values(T.groups(spots, sessions, Date.now())), played = gs.reduce((s, g) => s + g.n, 0);
     const seats = SEATS.map((p) => { const l = gs.filter((g) => g.seat === p), n = l.reduce((s, g) => s + g.n, 0); return { p, n, cost: l.reduce((s, g) => s + g.cost, 0) }; });
     const ok = seats.filter((s) => s.n >= ENOUGH), max = Math.max(...ok.map((s) => s.cost), 0.01), total = ok.reduce((s, x) => s + x.cost, 0);
     const order = [3, 4, 5, 0, 1, 2]; // button at the bottom left, blinds beside it, as at a table
-    const map = SEATS.map((p, i) => { const s = seats[i], [x, y] = SLOT[order[i] % 6], sure = s.n >= ENOUGH; const h = sure ? (s.cost < 0.05 ? 0 : Math.min(3, Math.floor((s.cost / max) * 3.99))) : -1; return `<div class="seat${sure ? ' h' + h : ''}" style="left:${x}%;top:${y}%">${p}<small>${sure ? n1(s.cost) : `${s.n} of ${ENOUGH}`}</small></div>`; }).join('');
-    const list = gs.filter((g) => g.n && g.swl > 0).sort((a, b) => b.sure - a.sure || b.cost - a.cost);
-    const row = (g) => `<li><button type="button" class="go" data-g="${esc(g.id)}"><div><b>${esc(groupName(g.id))}</b><span>${lean(g)}</span>${g.sure ? '' : `<span>Early read, ${g.n} hand${g.n > 1 ? 's' : ''}</span>`}</div><strong>${n1(g.cost)}</strong></button></li>`;
+    const map = SEATS.map((p, i) => { const s = seats[i], [x, y] = SLOT[order[i] % 6], sure = s.n >= ENOUGH; const h = sure ? (s.cost < 0.05 ? 0 : Math.min(3, Math.floor((s.cost / max) * 3.99))) : -1; return `<button type="button" class="seat${sure ? ' h' + h : ''}" data-seat="${p}" aria-pressed="${seat === p}" aria-label="${SEAT_NAMES[p]}: ${sure ? n1(s.cost) + ' big blinds per 100' : `${s.n} of ${ENOUGH} hands`}" style="left:${x}%;top:${y}%">${p}<small>${sure ? n1(s.cost) : `${s.n} of ${ENOUGH}`}</small></button>`; }).join('');
+    const list = gs.filter((g) => g.n && g.swl > 0 && (!seat || g.seat === seat)).sort((a, b) => b.sure - a.sure || b.cost - a.cost);
+    const row = (g) => `<li><button type="button" class="go" data-g="${esc(g.id)}"><div><b>${esc(groupName(g.id))}</b><span>${lean(g)}</span>${g.sure ? '' : `<span>Early read, ${g.n} hand${g.n > 1 ? 's' : ''}</span>`}</div><strong>${n1(g.cost)}<small>${size(g.cost)}</small></strong></button></li>`;
     view.innerHTML = `<h1>Where you lose chips</h1><p class="sub">Big blinds lost per 100 hands dealt, by seat</p>
       <div class="table map"><div class="oval"></div>${map}<div class="mid"><b>${ok.length ? n1(total) : played}</b><p>${ok.length === 6 ? 'bb per 100 in total' : ok.length ? `bb per 100, from ${ok.length} seat${ok.length > 1 ? 's' : ''} so far` : `hand${played === 1 ? '' : 's'} played. A seat needs ${ENOUGH} for a result.`}</p></div></div>
-      ${list.length ? `<p class="sub" style="margin-bottom:8px">Tap a spot to practise it.</p><ul class="rows">${list.slice(0, 12).map(row).join('')}</ul>` : `<p class="note">${played ? 'No mistakes yet. Keep playing to test more spots.' : 'Play your first session and your mistakes will be sorted here by what they cost.'}</p>`}
-      ${list.length ? '' : '<button class="big" id="start" style="margin-top:16px">Start 20 hands</button>'}`;
+      ${seat ? `<div class="top" style="margin:14px 0 6px"><h2>${SEAT_NAMES[seat]} only</h2><button class="link" id="all">Show all seats</button></div>` : ''}
+      ${list.length ? `<p class="sub" style="margin-bottom:8px">Tap a spot to practise it${seat ? '' : ', or a seat to see only its spots'}. 1 bb is 2 cents, so a leak of 1.0 costs you 2 cents every 100 hands.</p><ul class="rows">${list.slice(0, 12).map(row).join('')}</ul>` : `<p class="note">${seat ? (seats[SEATS.indexOf(seat)].n ? 'No mistakes from this seat yet.' : 'You haven’t played a hand from this seat yet.') : played ? 'No mistakes yet. Keep playing to test more spots.' : 'Play your first session and your mistakes will be sorted here by what they cost.'}</p>`}
+      ${list.length || seat ? '' : '<button class="big" id="start" style="margin-top:16px">Start 20 hands</button>'}`;
+    const show = (p) => { const y = view.scrollTop; seat = p; leaks(); view.scrollTop = y; };
+    view.querySelectorAll('[data-seat]').forEach((b) => (b.onclick = () => { const p = b.dataset.seat; show(seat === p ? null : p); view.querySelector(`[data-seat="${p}"]`).focus({ preventScroll: true }); }));
+    if (seat) $('all').onclick = () => show(null);
     view.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => focus(b.dataset.g)));
     if ($('start')) $('start').onclick = () => begin();
   }
@@ -389,7 +403,7 @@
     $('close').onclick = () => d.close();
     d.showModal();
   }
-  function go(t) { tab = t; if (t === 'practice' && cur && !cur.over && !cur.q[cur.at].cards) deal(); else draw(); }
+  function go(t) { tab = t; seat = null; if (t === 'practice' && cur && !cur.over && !cur.q[cur.at].cards) deal(); else draw(); }
   for (const t of ['home', 'practice', 'leaks']) $('tab-' + t).onclick = () => spots.length && go(t);
   addEventListener('keydown', (e) => {
     if (tab !== 'practice' || !cur || cur.over || $('range').open || $('ask').open || e.metaKey || e.ctrlKey || e.altKey) return;

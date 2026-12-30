@@ -10,3 +10,4 @@ node tools/fixes_test.js
 node tools/pwa_test.js "$@"
 node tools/notch_test.js
 node tools/backup_test.js
+node tools/leaks_test.js

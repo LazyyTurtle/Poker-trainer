@@ -6,7 +6,7 @@
     open: 'opening', 'vs-open': 'against an open', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
     cbet: 'on the flop after a check', 'vs-cbet': 'on the flop against a bet',
   };
-  const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5, RECENT = 60, SLIP = 0.15, WINDOW = 100; // leaks are judged on this many days
+  const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5, RECENT = 60, SLIP = 0.15, WINDOW = 100, TEST = 2; // leaks are judged on this many days
   const GOOD = 0.05;          // bb: closer than this is as good as the best play
   const MIXED = 0.1;          // an action the solver takes this often is a right answer
   const EASY_KEEP = 0.2;      // obvious hands are dealt this often, and count 1/this in averages
@@ -97,8 +97,13 @@
       return { baseline: true, done: n, need: BASELINE, reviews: due, waiting, random: RANDOM, rows: [...gs].sort((a, b) => a.n - b.n || b.per100 - a.per100).slice(0, left).map((g) => ({ g: g.id, n: 1 })) };
     }
     const top = [...gs].sort((a, b) => b.score - a.score).slice(0, 3), share = [0.5, 0.3];
-    top.forEach((g, i) => { const k = i < 2 ? Math.round((SESSION - RANDOM - due) * share[i]) : left; rows.push({ g: g.id, n: k }); left -= k; });
-    return { baseline: false, reviews: due, waiting, random: RANDOM, rows };
+    // A couple of hands always go to the least-tested spots, so a leak there can't stay hidden.
+    const thin = gs.filter((g) => !g.sure && !top.includes(g)).sort((a, b) => a.n - b.n || b.per100 - a.per100).slice(0, TEST);
+    left -= thin.length;
+    const pool = left;
+    top.forEach((g, i) => { const k = i < 2 ? Math.round(pool * share[i]) : left; rows.push({ g: g.id, n: k }); left -= k; });
+    for (const g of thin) rows.push({ g: g.id, n: 1, test: true });
+    return { baseline: false, sure: top.every((g) => g.sure), reviews: due, waiting, random: RANDOM, rows };
   }
   // A queue of {spot, k}: k is r (random check hand), w (chosen spot) or v (a hand you missed, with its hand).
   function queue(spots, sessions, now, rnd, only) {

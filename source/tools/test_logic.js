@@ -16,7 +16,7 @@ for(let d=0;d<30;d++){const q=T.queue(spots,ses,now,rnd);assert.equal(q.length,2
 const gs=Object.values(T.groups(spots,ses)).sort((a,b)=>b.cost-a.cost);
 console.log(gs.slice(0,3).map(g=>[g.id,g.n,g.cost.toFixed(2),JSON.stringify(g.lean)]));
 assert.equal(gs[0].id,'vs-open-BB');assert.equal(gs[0].lean.kind,0);assert(gs[0].lean.you>gs[0].lean.solver);
-const p=T.plan(spots,ses,now);console.log(JSON.stringify(p));assert.equal(p.rows[0].g,'vs-open-BB');assert.equal(p.rows.reduce((s,r)=>s+r.n,0)+p.reviews+p.random,20);
+const p=T.plan(spots,ses,now);console.log(JSON.stringify(p));assert.equal(p.rows[0].g,'vs-open-BB');assert.equal(p.rows.filter(r=>r.test).length,2);assert.equal(p.rows.reduce((s,r)=>s+r.n,0)+p.reviews+p.random,20);
 assert.equal(T.queue(spots,ses,now,rnd,'vs-open-BB').every(x=>x.s.startsWith('vs-open-BB')),true);
 // a missed hand returns, and goes away after enough good answers
 const I=(l,t)=>({s:'a',h:'AA',g:'x',l,t,w:1,m:[0,0,0],c:0});const S=(...i)=>[{id:'1',start:0,items:i}];
