@@ -222,19 +222,24 @@
   }
   function home() {
     const now = Date.now(), p = T.plan(spots, sessions, now), going = cur && !cur.over && cur.items.length;
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const tr = T.trend(sessions, now, today.getTime() - 6 * 864e5), names = ['This week', 'Last week', '2 weeks ago', '3 weeks ago'];
-    const avg = T.average(sessions), max = Math.max(...tr.map((x) => x.per100 || 0), avg.per100 || 0, 0.1), any = avg.n > 0;
-    const bar = (name, x, color, bold, cls = '') => `<li class="${cls}"><span style="text-align:left;font-weight:${bold ? 700 : 500}">${name}</span><i><b style="width:${x.per100 ? Math.max(2, (x.per100 / max) * 100) : 0}%;border-radius:3px;background:${color}"></b></i><span>${x.n ? n1(x.per100) + (x.n < ENOUGH ? ` <em class="sub">(${x.n})</em>` : '') : '–'}</span></li>`;
+    const tr = T.trend(sessions), avg = T.average(sessions), full = tr.before.n === T.WINDOW, same = full && n1(tr.last.per100) === n1(tr.before.per100);
+    const max = Math.max(tr.last.per100 || 0, full ? tr.before.per100 : 0, avg.per100 || 0, 0.1);
+    const bar = (name, x, color, bold) => `<li><span style="text-align:left;font-weight:${bold ? 700 : 500}">${name}</span><i><b style="width:${x.per100 ? Math.max(2, (x.per100 / max) * 100) : 0}%;border-radius:3px;background:${color}"></b></i><span>${n1(x.per100)}</span></li>`;
+    const [verdict, why] = {
+      wait: ['Too early to tell', `You’ve played ${avg.n} random hand${avg.n === 1 ? '' : 's'}. After ${2 * T.WINDOW} you’ll see if you’re improving.`],
+      close: ['Too early to tell', `You’re losing ${same ? 'about the same as' : tr.gap > 0 ? 'more than' : 'less than'} before${!same ? ', but the gap is small enough to be luck' : ''}.`],
+      better: ['You’re getting better', 'You’re losing less than before, by more than luck usually explains.'],
+      worse: ['You’ve slipped a bit', 'You’re losing more than before, by more than luck usually explains.'],
+    }[tr.verdict];
     const li = (n, t) => `<li><b>${n}</b>${esc(t)}</li>`;
     const rows = p.baseline
-      ? li(SESSION - p.random - p.reviews, 'Hands from every kind of spot') + (p.reviews ? li(p.reviews, 'Hands you missed before') : '') + li(p.random, 'Random hands, to track progress')
-      : p.rows.map((r) => li(r.n, groupName(r.g))).join('') + (p.reviews ? li(p.reviews, 'Hands you missed before') : '') + li(p.random, 'Random hands, to track progress');
+      ? li(SESSION - p.random - p.reviews, 'Hands from every kind of spot') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress')
+      : p.rows.map((r) => li(r.n, groupName(r.g))).join('') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress');
     view.innerHTML = `${warning()}<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${streakBox(now)}
       <section class="felt"><h1>${going ? `Hand ${cur.at + 1} of ${cur.q.length}` : '20 hands'}</h1><p>${going ? 'You have a session open.' : p.baseline ? `Finding your level: ${p.done} of ${p.need} hands played` : 'Picked from where you lose the most'}</p>
       ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<ul>${rows}</ul><button class="big" id="start">Start</button>`}</section>
-      <section><h2>Your progress</h2><p class="sub" style="margin:2px 0 12px">Big blinds lost per 100 random hands. The average is all time.</p>
-      ${any ? `<ul class="bars week">${tr.map((x, i) => bar(names[i], x, i ? 'var(--edge)' : 'var(--gold)', !i)).reverse().join('')}${bar('Average', avg, 'var(--sky)', true, 'avg')}</ul>${tr.some((x) => x.n && x.n < ENOUGH) ? `<p class="sub" style="margin-top:8px">A number in brackets is a count of random hands under ${ENOUGH}, so that result is rough.</p>` : ''}` : '<p class="note">Play a session and your first week shows up here.</p>'}</section>
+      <section><h2>Your progress</h2><p class="sub" style="margin:2px 0 14px">Big blinds lost per 100 random hands</p>
+      ${avg.n ? `<p class="verdict">${verdict}</p><p class="sub" style="margin:2px 0 14px">${why}</p><ul class="bars trend">${bar(tr.last.n < T.WINDOW ? `Last ${tr.last.n} hand${tr.last.n === 1 ? '' : 's'}` : `Last ${T.WINDOW} hands`, tr.last, 'var(--gold)', true)}${full ? bar(`${T.WINDOW} before that`, tr.before, 'var(--edge)') : ''}${avg.n > T.WINDOW ? bar('All time', avg, 'var(--sky)') : ''}</ul>` : '<p class="note">Play a session and your first result shows up here.</p>'}</section>
       <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are button against big blind on ${about.flops} boards, solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
       <details${moved ? ' open' : ''}><summary>Move your results</summary><p>Use this to carry your hands and streak to another copy of the trainer. Tap Copy results in the old one, then Paste results in the new one.</p><div class="row"><button class="big line" id="copy">Copy results</button><button class="big line" id="paste">Paste results</button></div><textarea id="code" aria-label="Results code" rows="3" hidden autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><p id="moved" role="status">${esc(moved)}</p></details>`;
     moved = '';
@@ -266,7 +271,7 @@
           : f >= 0.1 ? `The solver mixes it in ${pc(f)} of the time.` : 'The solver rarely picks it, but it costs almost nothing.'
         : f < 0.005 ? `The solver never does this here. Best is ${esc(best.toLowerCase())}.` : `The solver does this ${f < 0.015 ? '1%' : pc(f)} of the time. Best is ${esc(best.toLowerCase())}.`;
       panel = `<div role="status"><h2 class="${g.good ? '' : 'bad'}">${head}</h2><p>${why}</p></div>
-        <ul class="bars">${s.actions.map((x, k) => [x, k]).reverse().map(([x, k]) => `<li>${esc(label(s, x))}<i><b style="width:${e[1][k] * 100}%;background:${COLORS[kindIndex(x.kind) + (kindIndex(x.kind) === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]}"></b></i><span>${pc(e[1][k])}</span><em>${k === cur.picked ? 'You' : ''}</em></li>`).join('')}</ul>
+        <ul class="bars costs">${s.actions.map((x, k) => [x, k]).reverse().map(([x, k]) => `<li>${esc(label(s, x))}<i><b style="width:${e[1][k] * 100}%;background:${COLORS[kindIndex(x.kind) + (kindIndex(x.kind) === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]}"></b></i><span>${pc(e[1][k])}</span><span class="cost">${evs[0] - e[2][k] < 0.005 ? 'Best' : `−${(evs[0] - e[2][k]).toFixed(2)} bb`}</span><em>${k === cur.picked ? 'You' : ''}</em></li>`).join('')}</ul>
         <div class="row">${s.board ? '' : '<button class="big line" id="see">Whole range</button>'}<button class="big light" id="next">${cur.at + 1 === cur.q.length ? 'Finish' : 'Next hand'}</button></div>`;
     }
     shown = Date.now();
@@ -282,7 +287,7 @@
   function summary() {
     const bad = cur.items.filter((x) => x.l > 0).sort((a, b) => b.l - a.l), cost = bad.reduce((s, x) => s + x.l, 0);
     view.innerHTML = `${warning()}<h1>${cur.items.length - bad.length} of ${cur.items.length} played well</h1><p style="margin:6px 0 16px;color:var(--soft)">${bad.length ? `${bad.length === 1 ? 'One mistake' : bad.length + ' mistakes'} cost you ${cost.toFixed(2)} bb.` : 'No mistakes this time.'}</p>
-      ${bad.length ? `<h2 style="margin-bottom:10px">Mistakes, costliest first</h2><ul class="rows">${bad.map((x) => `<li>${mistake(x)}</li>`).join('')}</ul><p class="sub" style="margin:12px 0">These hands come back in your next sessions.</p>` : ''}
+      ${bad.length ? `<h2 style="margin-bottom:10px">Mistakes, costliest first</h2><ul class="rows">${bad.map((x) => `<li>${mistake(x)}</li>`).join('')}</ul><p class="sub" style="margin:12px 0">These hands come back over your next sessions, up to 6 at a time.</p>` : ''}
       <div class="stack" style="margin-top:auto">${bad.length ? `<button class="big" id="again">Replay ${bad.length === 1 ? 'it' : 'these ' + bad.length} now</button>` : '<button class="big" id="more">Play 20 more</button>'}<button class="big line" id="done">Done</button></div>`;
     if (bad.length) $('again').onclick = () => begin(null, bad.map((x) => ({ s: x.s, h: x.h, k: 'v' })).filter((x) => byId[x.s]));
     else $('more').onclick = () => begin();

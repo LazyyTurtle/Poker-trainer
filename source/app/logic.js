@@ -6,7 +6,7 @@
     open: 'opening', 'vs-open': 'against an open', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
     cbet: 'on the flop after a check', 'vs-cbet': 'on the flop against a bet',
   };
-  const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5, RECENT = 60; // leaks are judged on this many days
+  const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5, RECENT = 60, SLIP = 0.15, WINDOW = 100; // leaks are judged on this many days
   const GOOD = 0.05;          // bb: closer than this is as good as the best play
   const MIXED = 0.1;          // an action the solver takes this often is a right answer
   const EASY_KEEP = 0.2;      // obvious hands are dealt this often, and count 1/this in averages
@@ -70,26 +70,35 @@
     }
     return out;
   }
+  // Hands that were missed, waiting to be dealt again. A hand is due at once, then 1, 3 and 7 days after each good answer.
+  // Only an answer given when the hand was due counts, so drilling it on the same day can't clear it. Small slips leave sooner.
   function reviews(sessions, now) {
     const m = new Map();
     for (const it of answers(sessions)) {
       const k = it.s + '|' + it.h, r = m.get(k);
       if (it.l > 0) m.set(k, { s: it.s, h: it.h, l: it.l, step: 0, due: it.t });
-      else if (r) { r.step++; r.due = it.t + [1, 3, 7][r.step - 1] * DAY; if (r.step > 3) m.delete(k); }
+      else if (r && it.t >= r.due) {
+        r.step++;
+        if (r.step >= (r.l < SLIP ? 2 : 4)) m.delete(k); else r.due = it.t + [1, 3, 7][r.step - 1] * DAY;
+      }
     }
-    return [...m.values()].filter((r) => r.due <= now).sort((a, b) => b.l - a.l);
+    // Take turns between the costliest and the longest waiting, so cheap mistakes get their go too.
+    const due = [...m.values()].filter((r) => r.due <= now), out = new Set();
+    const cost = [...due].sort((a, b) => b.l - a.l), wait = [...due].sort((a, b) => a.due - b.due);
+    for (let i = 0; i < due.length; i++) out.add(cost[i]).add(wait[i]);
+    return [...out];
   }
   // What today's session is made of. The same history always gives the same plan.
   function plan(spots, sessions, now) {
     const gs = Object.values(groups(spots, sessions, now)), n = answers(sessions).length;
-    const rows = [], due = Math.min(REVIEWS, reviews(sessions, now).length);
+    const rows = [], waiting = reviews(sessions, now).length, due = Math.min(REVIEWS, waiting);
     let left = SESSION - RANDOM - due;
     if (n < BASELINE) {
-      return { baseline: true, done: n, need: BASELINE, reviews: due, random: RANDOM, rows: [...gs].sort((a, b) => a.n - b.n || b.per100 - a.per100).slice(0, left).map((g) => ({ g: g.id, n: 1 })) };
+      return { baseline: true, done: n, need: BASELINE, reviews: due, waiting, random: RANDOM, rows: [...gs].sort((a, b) => a.n - b.n || b.per100 - a.per100).slice(0, left).map((g) => ({ g: g.id, n: 1 })) };
     }
     const top = [...gs].sort((a, b) => b.score - a.score).slice(0, 3), share = [0.5, 0.3];
     top.forEach((g, i) => { const k = i < 2 ? Math.round((SESSION - RANDOM - due) * share[i]) : left; rows.push({ g: g.id, n: k }); left -= k; });
-    return { baseline: false, reviews: due, random: RANDOM, rows };
+    return { baseline: false, reviews: due, waiting, random: RANDOM, rows };
   }
   // A queue of {spot, k}: k is r (random check hand), w (chosen spot) or v (a hand you missed, with its hand).
   function queue(spots, sessions, now, rnd, only) {
@@ -105,14 +114,14 @@
     for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
     return q;
   }
-  // Loss on random check hands only, so practising hard spots never looks like getting worse.
-  function trend(sessions, now, start) {
-    const w = [0, 1, 2, 3].map(() => ({ n: 0, l: 0 }));
-    for (const it of answers(sessions)) if (it.k === 'r') {
-      const i = it.t >= start ? 0 : Math.ceil((start - it.t) / (7 * DAY));
-      if (i < 4) { w[i].n++; w[i].l += it.l; }
-    }
-    return w.map((x) => ({ n: x.n, per100: x.n ? (x.l / x.n) * 100 : null }));
+  // Random check hands only, so practising hard spots never looks like getting worse.
+  // The newest 100 against the 100 before. It only says better or worse when the gap is over twice what luck usually makes.
+  function trend(sessions) {
+    const r = answers(sessions).filter((it) => it.k === 'r').sort((a, b) => b.t - a.t).map((it) => it.l);
+    const sum = (x) => { const m = x.reduce((s, l) => s + l, 0) / x.length; return { n: x.length, per100: x.length ? m * 100 : null, v: x.length > 1 ? x.reduce((s, l) => s + (l - m) ** 2, 0) / (x.length - 1) / x.length : 0 }; };
+    const last = sum(r.slice(0, WINDOW)), before = sum(r.slice(WINDOW, 2 * WINDOW)), gap = last.per100 - before.per100, luck = 200 * Math.sqrt(last.v + before.v);
+    const verdict = before.n < WINDOW ? 'wait' : Math.abs(gap) <= luck ? 'close' : gap < 0 ? 'better' : 'worse';
+    return { last: { n: last.n, per100: last.per100 }, before: { n: before.n, per100: before.per100 }, gap, verdict };
   }
   // The same measure over every random check hand ever played.
   function average(sessions) {
@@ -152,5 +161,5 @@
     return list.filter((s) => s && str(s.id, /^s\d+$/) && num(s.start) && Array.isArray(s.items) && s.items.length && s.items.length <= SESSION && s.items.every(ok))
       .map((s) => ({ id: s.id, start: s.start, kind: ['daily', 'focus', 'replay'].includes(s.kind) ? s.kind : 'daily', items: s.items.map(({ s: a, g, h, x, k, a: act, c, l, w, m, t, y }) => ({ s: a, g, h, x, k, a: act, c, l, w, m, t, y })) }));
   }
-  root.T = { average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
+  root.T = { WINDOW, average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
 })(typeof window === 'undefined' ? globalThis : window);

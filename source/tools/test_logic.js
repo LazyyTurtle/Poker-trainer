@@ -3,7 +3,7 @@ const pre=JSON.parse(fs.readFileSync(D+'preflop.json')).spots,fl=JSON.parse(fs.r
 const files={};const hands=s=>s.hands||(s.hands=(files[s.board]||=JSON.parse(fs.readFileSync(D+'flop-'+s.board+'.json'))).find(x=>x.id===s.id).hands);
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 // data: every hand has one number per action, frequencies add to 1, and what the solver mostly plays is (nearly) the best EV
-let n=0,off=0,worst=0;for(const s of spots)for(const [h,e] of Object.entries(hands(s))){assert.equal(e[1].length,s.actions.length);assert.equal(e[2].length,s.actions.length);assert(e[2].every(Number.isFinite));assert(Math.abs(e[1].reduce((a,b)=>a+b)-1)<.03,s.id+h+e[1]);if(e[3])continue;n++;
+let n=0,off=0,worst=0;for(const s of spots)for(const [h,e] of Object.entries(hands(s))){assert.equal(e[1].length,s.actions.length);assert.equal(e[2].length,s.actions.length);assert(e[2].every(Number.isFinite));assert(Math.abs(e[1].reduce((a,b)=>a+b)-1)<.03,s.id+h+e[1]);if(e[3])continue;n++;{const b=Math.max(...e[2]);assert(e[1][e[2].indexOf(b)]>=.1||b-e[2][e[1].indexOf(Math.max(...e[1]))]<=.0501,'contradiction '+s.id+h)}
  const m=e[1].indexOf(Math.max(...e[1])),gap=Math.max(...e[2])-e[2][m];if(gap>.05){off++;worst=Math.max(worst,gap)}}
 console.log('hands',n,'main play worse than best by >0.05bb:',off,(off/n*100).toFixed(2)+'%','worst',worst.toFixed(2));
 // grading
@@ -20,7 +20,10 @@ const p=T.plan(spots,ses,now);console.log(JSON.stringify(p));assert.equal(p.rows
 assert.equal(T.queue(spots,ses,now,rnd,'vs-open-BB').every(x=>x.s.startsWith('vs-open-BB')),true);
 // a missed hand returns, and goes away after enough good answers
 const I=(l,t)=>({s:'a',h:'AA',g:'x',l,t,w:1,m:[0,0,0],c:0});const S=(...i)=>[{id:'1',start:0,items:i}];
-assert.equal(T.reviews(S(I(1,0)),1).length,1);assert.equal(T.reviews(S(I(1,0),I(0,10)),20).length,0);assert.equal(T.reviews(S(I(1,0),I(0,10)),864e5+11).length,1);assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,2),I(0,3),I(0,4)),1e12).length,0);
+assert.equal(T.reviews(S(I(1,0)),1).length,1);assert.equal(T.reviews(S(I(1,0),I(0,10)),20).length,0);assert.equal(T.reviews(S(I(1,0),I(0,10)),864e5+11).length,1);assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,2),I(0,3),I(0,4)),1e12).length,1); // same-day drilling doesn't clear it
+{const d=864e5;assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,1.1*d),I(0,4.2*d),I(0,11.3*d)),1e12).length,0);assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,1.1*d),I(0,4.2*d)),1e12).length,1);
+assert.equal(T.reviews(S(I(.1,0),I(0,1),I(0,1.1*d)),1e12).length,0);assert.equal(T.reviews(S(I(1,0),I(0,1),I(.3,2)),3)[0].step,0);
+const many=Array.from({length:12},(_,i)=>({...I(i+1,i),h:'h'+i})),o=T.reviews(S(...many),1e6).slice(0,6).map(r=>r.h);assert.deepEqual(o,['h11','h0','h10','h1','h9','h2']);assert.equal(T.reviews(S(...many),1e6).length,12)}
 assert.equal(T.merge([{id:'a',start:1,items:[1]}],[{id:'a',start:1,items:[1,2]},{id:'b',start:0,items:[]}])[1].items.length,2);
 // streak: Wed 30 Dec 2026, local time
 {const day=(d,n=20,h=12)=>({id:'d'+d+n+h,start:0,items:Array.from({length:n},()=>({t:new Date(2026,11,d,h).getTime()}))}),W=new Date(2026,11,30,18).getTime(),st=(...d)=>T.streak(d.map(x=>typeof x==='number'?day(x):x),W);
@@ -34,7 +37,9 @@ assert.equal(st(day(29,20,23),day(30,20,0)).days,2);          // either side of 
 assert.equal(st(30).days,1);assert.equal(st(20,30).days,1);assert.equal(st(30,30).days,1);
 assert.equal(T.streak([1,2].map(d=>({id:d,items:Array(20).fill({t:new Date(2027,0,d,9).getTime()})})).concat(day(31),day(30)),new Date(2027,0,2,10).getTime()).days,4)}
 {const old=now-400*864e5,R=(k,l,t)=>({s:'a',h:'AA',g:'x',l,t,k,w:1,m:[0,0,0],c:0}),h=[{id:'1',start:0,items:[R('r',.4,old),R('r',0,now),R('w',9,now)]}];
-assert.deepEqual(T.average(h),{n:2,per100:20});assert.equal(T.trend(h,now,now-1)[0].per100,0);assert.equal(T.average([]).per100,null)}
+assert.deepEqual(T.average(h),{n:2,per100:20});{const R=(n,l,t0)=>Array.from({length:n},(_,i)=>({...I(l(i),t0+i),k:'r'})),alt=(a,b)=>i=>i%2?a:b,v=(...x)=>T.trend(S(...x.flat()));
+assert.equal(v(R(199,()=>.1,0)).verdict,'wait');assert.equal(v(R(100,alt(.3,.1),0),R(100,alt(.1,0),1000)).verdict,'better');assert.equal(v(R(100,alt(.1,0),0),R(100,alt(.3,.1),1000)).verdict,'worse');
+const c=v(R(50,()=>5,0),R(100,alt(.4,0),500),R(100,alt(.41,0),1000));assert.equal(c.verdict,'close');assert.deepEqual([c.last.n,c.before.n,+c.before.per100.toFixed(6)],[100,100,20]);assert.equal(T.trend([]).verdict,'wait')}assert.equal(T.average([]).per100,null)}
 // leaks: a planted leak shows about its true cost, whether or not reviews are learned, and fades once it is fixed
 {const start=Date.UTC(2027,0,1),leakS=spots.filter(s=>T.gid(s)==='vs-open-BB'),P=leakS.reduce((a,s)=>a+s.prob,0),wc=h=>h.length===2?6:h[2]==='s'?4:12;
 const slip=(s,e,rate,r)=>{let a=e[2].indexOf(Math.max(...e[2]));return T.gid(s)==='vs-open-BB'&&e[1][0]<.5&&r()<rate?0:a};

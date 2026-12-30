@@ -10,7 +10,7 @@ def flag(hands):
     n=0
     for e in hands.values():
         b=max(e[2]); main=e[1].index(max(e[1]))
-        if e[0]<.05 or b-e[2][main]>.1 or any(f>=.1 and b-v>.15 for f,v in zip(e[1],e[2])): e.append(1); n+=1
+        if e[0]<.05 or (e[1][e[2].index(b)]<.1 and b-e[2][main]>.05) or b-e[2][main]>.1 or any(f>=.1 and b-v>.15 for f,v in zip(e[1],e[2])): e.append(1); n+=1
     return n
 P=json.load(open(A+'data/preflop.json')); c=[(flag(s['hands']),len(s['hands'])) for s in P['spots']]
 json.dump(P,open(D+'data/preflop.json','w'),separators=(",",":")); print('preflop hands held back',sum(x for x,_ in c),'of',sum(y for _,y in c),'fewest left in a spot',min(y-x for x,y in c))
