@@ -14,7 +14,7 @@
   const card = (c) => `<div class="card${'hd'.includes(c[1]) ? ' red' : ''}" role="img" aria-label="${c[0]} of ${SUITS[c[1]]}">${c[0] === 'T' ? '10' : c[0]}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SUIT[c[1]]}"/></svg></div>`;
   const cardsOf = (t) => t.match(/../g);
 
-  let spots = [], byId = {}, flopFiles = {}, sessions = [], cur = null, tab = 'home', focusGroup = null, store = null, storeId = null, saveState = 'local', about = {}, shown = 0, moved = '', backed = '', thanks = false, seat = null;
+  let spots = [], byId = {}, flopFiles = {}, sessions = [], cur = null, tab = 'home', focusGroup = null, store = null, storeId = null, saveState = 'local', about = {}, shown = 0, moved = '', backed = '', thanks = false, seat = null, real = {}, board = 'practice', told = '', allBad = false;
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const refused = new Set(); // what this device would not store
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); refused.delete(k); if (k === 'pt.sessions') refused.delete('pt.check'); } catch { refused.add(k); } };
@@ -53,6 +53,17 @@
     let t = ''; for (const b of z) t += String.fromCharCode(b);
     return 'PT1.' + btoa(t);
   }
+  // Real hands go in front of the results code in a backup, so older copies of the app can still read the results.
+  async function squeeze(o) { const z = await pipe(new TextEncoder().encode(JSON.stringify(o)), new CompressionStream('deflate')); let t = ''; for (const b of z) t += String.fromCharCode(b); return btoa(t); }
+  async function bringReal(text) {
+    const m = /RH1\.([A-Za-z0-9+/=]+)/.exec(text);
+    if (!m) return 0;
+    try {
+      const got = H.clean(JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)), new DecompressionStream('deflate'))))), n = Object.keys(real).length;
+      real = { ...got, ...real }; write('pt.real', real);
+      return Object.keys(real).length - n;
+    } catch { return 0; }
+  }
   async function unpack(text) {
     const m = /PT1\.([A-Za-z0-9+/=\s]+)/.exec(text);
     if (!m) return null;
@@ -70,7 +81,7 @@
     if (store) for (const s of got) push(sessions.find((x) => x.id === s.id));
     const more = T.answers(sessions).length - n;
     const did = more ? `${more} hand${more > 1 ? 's' : ''} added.` : 'You already have all of these hands.';
-    if (file) backed = did; else moved = did;
+    if (file) backed = (file + did).trim(); else moved = did;
     draw();
     return true;
   }
@@ -109,9 +120,9 @@
     const say = (t) => { $('backup').open = true; $('backed').textContent = t; $('backed').scrollIntoView({ block: 'center' }); };
     if (backed) setTimeout(() => $('backed')?.scrollIntoView({ block: 'center' })); // after the redraw has gone back to the top
     // Made ahead of the tap, because the iPhone only opens its share sheet straight after one.
-    let code = ''; const making = pack().then((t) => (code = t)).catch(() => {});
+    let code = ''; const making = Promise.all([pack(), Object.keys(real).length ? squeeze(real) : '']).then(([p, r]) => (code = (r ? `RH1.${r}\n` : '') + p)).catch(() => {});
     const saveFile = async (fromReminder) => {
-      if (!T.answers(sessions).length) return say('There are no results to back up yet.');
+      if (!T.answers(sessions).length && !Object.keys(real).length) return say('There are no results to back up yet.');
       if (!code) await making;
       if (!code) return say('This phone can’t make the file. Update iOS and try again.');
       const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
@@ -134,7 +145,8 @@
     $('file').onchange = async () => {
       const f = $('file').files[0]; if (!f) return;
       const text = await f.text().catch(() => ''); $('file').value = '';
-      if (!(await bring(text, true))) say('That isn’t a backup from this app. Look for a file called GTO Trainer backup.');
+      const n = await bringReal(text), extra = n ? `${n} real hand${n > 1 ? 's' : ''} added. ` : ' ';
+      if (!(await bring(text, extra))) say(n ? extra :'That isn’t a backup from this app. Look for a file called GTO Trainer backup.');
     };
   }
 
@@ -362,7 +374,64 @@
     return Math.abs(you - solver) < 4 ? `Your mix matches the solver’s. ${g.bad} of ${g.n} were mistakes.` : `You ${nm[0]} ${you}%. The solver ${nm[1]} ${solver}% with the same hands.`;
   }
   const size = (v) => { const x = Math.round(v * 10) / 10; return x < 0.5 ? 'Small' : x < 1.5 ? 'Medium' : 'Big'; }; // judged on the number as shown
+  /* ---------- your own GGPoker hands ---------- */
+  const tabs = () => `<div class="seg" role="group" aria-label="Which hands"><button type="button" id="b-practice" aria-pressed="${board !== 'real'}">Practice</button><button type="button" id="b-real" aria-pressed="${board === 'real'}">Real hands</button></div>`;
+  function tabsOn() { for (const b of ['practice', 'real']) $('b-' + b).onclick = () => { board = b; seat = null; told = ''; allBad = false; draw(); $('b-' + b).focus({ preventScroll: true }); }; }
+  const LEFT = {
+    limped: 'Someone limped in first', callers: 'Someone had already called the raise', stack: 'The stacks were under 70 or over 150 bb', size: 'The raise was much bigger or smaller than the solved one',
+    close: 'The raise size differed, and your play may still have been right', call: 'You limped or called where the solver only raises or folds', table: 'Under 4 players, or someone posted an extra blind', unsure: 'The solver’s own answer isn’t settled for that hand', rare: 'The app hasn’t solved that spot',
+  };
+  const PLACE = { UTG: 'under the gun', HJ: 'in the hijack', CO: 'in the cutoff', BTN: 'on the button', SB: 'in the small blind', BB: 'in the big blind' };
+  function played(it) {
+    const s = byId[it.s], did = s.actions[it.a], word = (a) => (a.kind === 'fold' ? ['Folded', 'folds'] : a.kind === 'call' ? ['Called', 'calls'] : a.to >= 99.9 ? ['Went all in', 'goes all in'] : [{ open: 'Raised', 'vs-open': '3-bet', 'vs-3bet': '4-bet' }[s.sit], { open: 'raises', 'vs-open': '3-bets', 'vs-3bet': '4-bets' }[s.sit]]);
+    const who = s.vs && SEAT_NAMES[s.vs], then = s.sit === 'open' ? (s.seat === 'UTG' ? 'You acted first.' : 'Everyone folded to you.') : `${who} ${{ 'vs-open': 'raised', 'vs-3bet': '3-bet', 'vs-4bet': '4-bet' }[s.sit]}.`;
+    return `<li><button type="button" class="go" data-g="${esc(it.g)}"><div class="pair">${cardsOf(it.x).sort((a, b) => 'AKQJT98765432'.indexOf(a[0]) - 'AKQJT98765432'.indexOf(b[0])).map(card).join('')}</div><div><b>${word(did)[0]} ${PLACE[s.seat]}</b><span>${then} The solver ${it.often > 0.97 ? 'always ' : ''}${word(s.actions[it.main])[1]}${it.often > 0.97 ? '' : ` ${pc(it.often)} of the time`}.</span></div><strong class="bad">${it.l.toFixed(2)}</strong></button></li>`;
+  }
+  function span(a, b) {
+    const d = (t, o) => new Date(t).toLocaleDateString('en-GB', o), y = new Date(a).getFullYear() !== new Date(b).getFullYear() ? { year: 'numeric' } : {}, full = { day: 'numeric', month: 'long', ...y };
+    if (d(a, full) === d(b, full) && !y.year) return d(b, full);
+    return `${new Date(a).getMonth() === new Date(b).getMonth() && !y.year ? new Date(a).getDate() : d(a, full)} to ${d(b, full)}`;
+  }
+  function realHands() {
+    const c = H.compare(real, spots), good = c.items.length - c.bad.length, cents = Math.round(c.per100 * 2), show = allBad ? c.bad : c.bad.slice(0, 8);
+    const spot = (g) => `<li><button type="button" class="go" data-g="${esc(g.id)}"><div><b>${esc(groupName(g.id))}</b><span>You played ${g.played} of ${g.n}. The solver plays ${pc(g.solver)}.</span></div><strong>${n1(g.per100)}<small>${g.n < ENOUGH ? 'Early read' : size(g.per100)}</small></strong></button></li>`;
+    const file = '<input type="file" id="gg" accept=".zip,.txt,application/zip,text/plain" multiple aria-label="GGPoker hand history" hidden>';
+    view.innerHTML = tabs() + (!c.n ? `<h1 style="margin-top:16px">Check your real hands</h1><p style="margin:8px 0 18px;color:var(--soft)">See which plays before the flop cost you chips at the GGPoker tables.</p>
+      <ol class="how"><li>In GGPoker, open PokerCraft and choose your cash games.</li><li>Download the hand history.</li><li>Tap below and pick the file.</li></ol>
+      <button class="big" id="choose">Choose a file</button>${file}<p id="told" role="status">${esc(told)}</p><p class="sub" style="margin-top:4px">Your hands are read on this phone and never sent anywhere.</p>`
+      : `<h1 style="margin-top:16px">${c.items.length ? `${good} of ${c.items.length} plays were good` : 'No plays to check yet'}</h1>
+      <p style="margin:6px 0 4px;color:var(--soft)">${!c.items.length ? 'None of these hands match a spot the app has solved.' : c.bad.length ? `Your mistakes before the flop cost ${n1(c.per100)} bb per 100 hands. That’s ${cents < 1 ? 'less than a cent' : `about ${cents} cent${cents > 1 ? 's' : ''}`} at 0.01/0.02.` : 'You made no mistakes before the flop.'}</p><p class="sub">From ${c.n} hand${c.n > 1 ? 's' : ''}, ${span(c.from, c.to)}</p><p id="told" role="status">${esc(told)}</p>
+      ${c.bad.length ? `<h2 class="gap">Mistakes, costliest first</h2><ul class="rows">${show.map(played).join('')}</ul>${show.length < c.bad.length ? `<button class="link" id="every">Show all ${c.bad.length}</button>` : ''}<p class="sub" style="margin-top:8px">Tap one to practise that spot.</p>` : ''}
+      ${c.groups.length ? `<h2 class="gap">By spot</h2><p class="sub" style="margin-bottom:8px">Big blinds lost per 100 hands. A spot needs ${ENOUGH} plays for a result.</p><ul class="rows">${c.groups.map(spot).join('')}</ul>` : ''}
+      ${c.left ? `<details><summary>${c.left} play${c.left > 1 ? 's' : ''} left out</summary><ul class="left">${Object.entries(c.skipped).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li><b>${n}</b>${LEFT[k] || LEFT.rare}</li>`).join('')}</ul></details>` : ''}
+      <button class="big line" id="choose" style="margin-top:14px">Add more hands</button>${file}<p class="sub" style="margin-top:10px">Your hands are kept on this phone and never sent anywhere. Adding the same file twice is fine.</p>`);
+    told = '';
+    tabsOn();
+    view.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => focus(b.dataset.g)));
+    if ($('every')) $('every').onclick = () => { const y = view.scrollTop; allBad = true; realHands(); view.scrollTop = y; };
+    $('choose').onclick = () => $('gg').click();
+    $('gg').onchange = async () => {
+      const files = [...$('gg').files]; if (!files.length) return;
+      $('choose').disabled = true; $('choose').textContent = 'Reading your hands…';
+      const hands = [], out = {}; let broken = 0;
+      for (const f of files) {
+        try {
+          const buf = await f.arrayBuffer(), zip = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)).join() === '80,75';
+          for await (const text of zip ? H.unzip(buf) : [new TextDecoder().decode(buf)]) { const r = H.read(text); hands.push(...r.hands); for (const k in r.out) out[k] = (out[k] || 0) + r.out[k]; }
+        } catch { broken++; }
+      }
+      const r = H.add(real, hands, spots), other = (out.tournament || 0) + (out.game || 0);
+      if (r.n) { real = r.kept; write('pt.real', real); }
+      told = [
+        r.n ? `${r.n} hand${r.n > 1 ? 's' : ''} added.` : hands.length ? 'You already have all of these hands.' : broken ? 'That file couldn’t be opened. Pick the .zip or .txt file from PokerCraft.' : other ? '' : 'There are no GGPoker hands in that file. Pick the .zip or .txt file from PokerCraft.',
+        other ? `${other} tournament or other hand${other > 1 ? 's' : ''} left out, because the app only covers cash Hold’em.` : '',
+        r.n && refused.has('pt.real') ? 'This phone has no room to keep them, so they’ll be gone when you close the app.' : '',
+      ].filter(Boolean).join(' ');
+      if (tab === 'leaks' && board === 'real') { allBad = false; draw(); }
+    };
+  }
   function leaks() {
+    if (board === 'real') return realHands();
     const gs = Object.values(T.groups(spots, sessions, Date.now())), played = gs.reduce((s, g) => s + g.n, 0);
     const seats = SEATS.map((p) => { const l = gs.filter((g) => g.seat === p), n = l.reduce((s, g) => s + g.n, 0); return { p, n, cost: l.reduce((s, g) => s + g.cost, 0) }; });
     const ok = seats.filter((s) => s.n >= ENOUGH), max = Math.max(...ok.map((s) => s.cost), 0.01), total = ok.reduce((s, x) => s + x.cost, 0);
@@ -370,11 +439,12 @@
     const map = SEATS.map((p, i) => { const s = seats[i], [x, y] = SLOT[order[i] % 6], sure = s.n >= ENOUGH; const h = sure ? (s.cost < 0.05 ? 0 : Math.min(3, Math.floor((s.cost / max) * 3.99))) : -1; return `<button type="button" class="seat${sure ? ' h' + h : ''}" data-seat="${p}" aria-pressed="${seat === p}" aria-label="${SEAT_NAMES[p]}: ${sure ? n1(s.cost) + ' big blinds per 100' : `${s.n} of ${ENOUGH} hands`}" style="left:${x}%;top:${y}%">${p}<small>${sure ? n1(s.cost) : `${s.n} of ${ENOUGH}`}</small></button>`; }).join('');
     const list = gs.filter((g) => g.n && g.swl > 0 && (!seat || g.seat === seat)).sort((a, b) => b.sure - a.sure || b.cost - a.cost);
     const row = (g) => `<li><button type="button" class="go" data-g="${esc(g.id)}"><div><b>${esc(groupName(g.id))}</b><span>${lean(g)}</span>${g.sure ? '' : `<span>Early read, ${g.n} hand${g.n > 1 ? 's' : ''}</span>`}</div><strong>${n1(g.cost)}<small>${size(g.cost)}</small></strong></button></li>`;
-    view.innerHTML = `<h1>Where you lose chips</h1><p class="sub">Big blinds lost per 100 hands dealt, by seat</p>
+    view.innerHTML = `${tabs()}<h1 style="margin-top:16px">Where you lose chips</h1><p class="sub">Big blinds lost per 100 hands dealt, by seat</p>
       <div class="table map"><div class="oval"></div>${map}<div class="mid"><b>${ok.length ? n1(total) : played}</b><p>${ok.length === 6 ? 'bb per 100 in total' : ok.length ? `bb per 100, from ${ok.length} seat${ok.length > 1 ? 's' : ''} so far` : `hand${played === 1 ? '' : 's'} played. A seat needs ${ENOUGH} for a result.`}</p></div></div>
       ${seat ? `<div class="top" style="margin:14px 0 6px"><h2>${SEAT_NAMES[seat]} only</h2><button class="link" id="all">Show all seats</button></div>` : ''}
       ${list.length ? `<p class="sub" style="margin-bottom:8px">Tap a spot to practise it${seat ? '' : ', or a seat to see only its spots'}. 1 bb is 2 cents, so a leak of 1.0 costs you 2 cents every 100 hands.</p><ul class="rows">${list.slice(0, 12).map(row).join('')}</ul>` : `<p class="note">${seat ? (seats[SEATS.indexOf(seat)].n ? 'No mistakes from this seat yet.' : 'You haven’t played a hand from this seat yet.') : played ? 'No mistakes yet. Keep playing to test more spots.' : 'Play your first session and your mistakes will be sorted here by what they cost.'}</p>`}
       ${list.length || seat ? '' : '<button class="big" id="start" style="margin-top:16px">Start 20 hands</button>'}`;
+    tabsOn();
     const show = (p) => { const y = view.scrollTop; seat = p; leaks(); view.scrollTop = y; };
     view.querySelectorAll('[data-seat]').forEach((b) => (b.onclick = () => { const p = b.dataset.seat; show(seat === p ? null : p); view.querySelector(`[data-seat="${p}"]`).focus({ preventScroll: true }); }));
     if (seat) $('all').onclick = () => show(null);
@@ -429,6 +499,7 @@
       about = { solver: pre.solver, game: pre.game, flops: new Set(flops.spots.map((s) => s.board)).size };
       byId = Object.fromEntries(spots.map((s) => [s.id, s]));
       sessions = read('pt.sessions', []);
+      real = H.clean(read('pt.real', {}));
       write('pt.check', 1); // finds out before the first hand if nothing can be stored
       const c = read('pt.current', null);
       if (c && c.q?.every((x) => byId[x.s])) cur = c;

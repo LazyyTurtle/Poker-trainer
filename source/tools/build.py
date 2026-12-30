@@ -2,7 +2,7 @@
 import json,glob,os,shutil
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); A=R+'/app/'; D=R+'/dist/'
 shutil.rmtree(D,ignore_errors=True); os.makedirs(D+'data')
-for f in('index.html','style.css','logic.js','app.js','data/preflop.json'): shutil.copy(A+f,D+f)
+for f in('index.html','style.css','logic.js','hands.js','app.js','data/preflop.json'): shutil.copy(A+f,D+f)
 pre={s['id']:s for s in json.load(open(A+'data/preflop.json'))['spots']}
 bb=pre['vs-open-BB-BTN']; srp=bb['prob']*[a['freq'] for a in bb['actions'] if a['kind']=='call'][0]
 def flag(hands):
