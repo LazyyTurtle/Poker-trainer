@@ -24,7 +24,7 @@ Preflop answers are estimates, so treat close decisions as close. Some hands whe
 - `data/`: solver answers
 - `fonts/`: Barlow, under the SIL Open Font License
 
-There is no build step here. GitHub Pages serves the `main` branch as it is.
+These files are built. Edit the code in [`source/`](source/), whose README explains the rules, the solver settings, testing and releasing.
 
 The earlier Preflop trainer, with GGPoker hand history upload, is in this repository's history at commit `80bb55d`.
 

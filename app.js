@@ -16,7 +16,9 @@
 
   let spots = [], byId = {}, flopFiles = {}, sessions = [], cur = null, tab = 'home', focusGroup = null, store = null, storeId = null, saveState = 'local', about = {}, shown = 0, moved = '';
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const refused = new Set(); // what this device would not store
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); refused.delete(k); if (k === 'pt.sessions') refused.delete('pt.check'); } catch { refused.add(k); } };
+  const blocked = () => refused.has('pt.sessions') || refused.has('pt.check');
 
   /* ---------- saving: this device at once, then the person's own private storage ---------- */
   let chain = Promise.resolve();
@@ -87,6 +89,20 @@
       say(text ? 'What you copied isn’t a results code. Tap Copy results in the other app first.' : 'Paste your results code in the box.');
     };
     box.oninput = async () => { if (!box.readOnly && box.value.trim() && !(await bring(box.value))) say('That isn’t a full results code. Tap Copy results in the other app first.'); };
+  }
+
+  // Results are at risk only when neither this device nor the account has them.
+  const unsaved = () => blocked() && saveState !== 'saved';
+  const warning = () => unsaved() ? '<section class="warn" role="alert"><h2>Your results aren’t being saved</h2><p>This phone won’t store them, so they’ll be lost when you close the app. Copy them now and paste them into Notes. Then free up some space, or turn off private browsing.</p><button class="big light" id="rescue">Copy results</button></section>' : '';
+  function rescue() {
+    if (!$('rescue')) return;
+    $('rescue').onclick = async () => {
+      if (tab !== 'home') { tab = 'home'; draw(); }
+      $('code').closest('details').open = true;
+      await $('copy').onclick();
+      if ($('code').hidden && /^Copied/.test($('moved').textContent)) $('moved').textContent = 'Copied. Now paste it into Notes to keep it safe.';
+      $('moved').scrollIntoView({ block: 'center' });
+    };
   }
 
   /* ---------- data ---------- */
@@ -214,15 +230,16 @@
     const rows = p.baseline
       ? li(SESSION - p.random - p.reviews, 'Hands from every kind of spot') + (p.reviews ? li(p.reviews, 'Hands you missed before') : '') + li(p.random, 'Random hands, to track progress')
       : p.rows.map((r) => li(r.n, groupName(r.g))).join('') + (p.reviews ? li(p.reviews, 'Hands you missed before') : '') + li(p.random, 'Random hands, to track progress');
-    view.innerHTML = `<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${streakBox(now)}
+    view.innerHTML = `${warning()}<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${streakBox(now)}
       <section class="felt"><h1>${going ? `Hand ${cur.at + 1} of ${cur.q.length}` : '20 hands'}</h1><p>${going ? 'You have a session open.' : p.baseline ? `Finding your level: ${p.done} of ${p.need} hands played` : 'Picked from where you lose the most'}</p>
       ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<ul>${rows}</ul><button class="big" id="start">Start</button>`}</section>
       <section><h2>Your progress</h2><p class="sub" style="margin:2px 0 12px">Big blinds lost per 100 random hands. The average is all time.</p>
       ${any ? `<ul class="bars week">${tr.map((x, i) => bar(names[i], x, i ? 'var(--edge)' : 'var(--gold)', !i)).reverse().join('')}${bar('Average', avg, 'var(--sky)', true, 'avg')}</ul>${tr.some((x) => x.n && x.n < ENOUGH) ? `<p class="sub" style="margin-top:8px">A number in brackets is a count of random hands under ${ENOUGH}, so that result is rough.</p>` : ''}` : '<p class="note">Play a session and your first week shows up here.</p>'}</section>
-      <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are button against big blind on ${about.flops} boards, solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState]}</p></details>
+      <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are button against big blind on ${about.flops} boards, solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
       <details${moved ? ' open' : ''}><summary>Move your results</summary><p>Use this to carry your hands and streak to another copy of the trainer. Tap Copy results in the old one, then Paste results in the new one.</p><div class="row"><button class="big line" id="copy">Copy results</button><button class="big line" id="paste">Paste results</button></div><textarea id="code" aria-label="Results code" rows="3" hidden autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><p id="moved" role="status">${esc(moved)}</p></details>`;
     moved = '';
     moveBox();
+    rescue();
     if (window.PWA) { const h = PWA.hint(); if (h) view.insertAdjacentHTML('afterbegin', h); }
     $('start').onclick = () => begin();
     if (going) $('resume').onclick = () => go('practice');
@@ -264,11 +281,12 @@
   }
   function summary() {
     const bad = cur.items.filter((x) => x.l > 0).sort((a, b) => b.l - a.l), cost = bad.reduce((s, x) => s + x.l, 0);
-    view.innerHTML = `<h1>${cur.items.length - bad.length} of ${cur.items.length} played well</h1><p style="margin:6px 0 16px;color:var(--soft)">${bad.length ? `${bad.length === 1 ? 'One mistake' : bad.length + ' mistakes'} cost you ${cost.toFixed(2)} bb.` : 'No mistakes this time.'}</p>
+    view.innerHTML = `${warning()}<h1>${cur.items.length - bad.length} of ${cur.items.length} played well</h1><p style="margin:6px 0 16px;color:var(--soft)">${bad.length ? `${bad.length === 1 ? 'One mistake' : bad.length + ' mistakes'} cost you ${cost.toFixed(2)} bb.` : 'No mistakes this time.'}</p>
       ${bad.length ? `<h2 style="margin-bottom:10px">Mistakes, costliest first</h2><ul class="rows">${bad.map((x) => `<li>${mistake(x)}</li>`).join('')}</ul><p class="sub" style="margin:12px 0">These hands come back in your next sessions.</p>` : ''}
       <div class="stack" style="margin-top:auto">${bad.length ? `<button class="big" id="again">Replay ${bad.length === 1 ? 'it' : 'these ' + bad.length} now</button>` : '<button class="big" id="more">Play 20 more</button>'}<button class="big line" id="done">Done</button></div>`;
     if (bad.length) $('again').onclick = () => begin(null, bad.map((x) => ({ s: x.s, h: x.h, k: 'v' })).filter((x) => byId[x.s]));
     else $('more').onclick = () => begin();
+    rescue();
     $('done').onclick = () => { cur = null; write('pt.current', null); go('home'); };
   }
   const WORD = [['fold', 'folds'], ['call or check', 'calls or checks'], ['raise', 'raises']];
@@ -278,7 +296,7 @@
     return Math.abs(you - solver) < 4 ? `Your mix matches the solver’s. ${g.bad} of ${g.n} were mistakes.` : `You ${nm[0]} ${you}%. The solver ${nm[1]} ${solver}% with the same hands.`;
   }
   function leaks() {
-    const gs = Object.values(T.groups(spots, sessions)), played = gs.reduce((s, g) => s + g.n, 0);
+    const gs = Object.values(T.groups(spots, sessions, Date.now())), played = gs.reduce((s, g) => s + g.n, 0);
     const seats = SEATS.map((p) => { const l = gs.filter((g) => g.seat === p), n = l.reduce((s, g) => s + g.n, 0); return { p, n, cost: l.reduce((s, g) => s + g.cost, 0) }; });
     const ok = seats.filter((s) => s.n >= ENOUGH), max = Math.max(...ok.map((s) => s.cost), 0.01), total = ok.reduce((s, x) => s + x.cost, 0);
     const order = [3, 4, 5, 0, 1, 2]; // button at the bottom left, blinds beside it, as at a table
@@ -287,10 +305,21 @@
     const row = (g) => `<li><button type="button" class="go" data-g="${esc(g.id)}"><div><b>${esc(groupName(g.id))}</b><span>${lean(g)}</span>${g.sure ? '' : `<span>Early read, ${g.n} hand${g.n > 1 ? 's' : ''}</span>`}</div><strong>${n1(g.cost)}</strong></button></li>`;
     view.innerHTML = `<h1>Where you lose chips</h1><p class="sub">Big blinds lost per 100 hands dealt, by seat</p>
       <div class="table map"><div class="oval"></div>${map}<div class="mid"><b>${ok.length ? n1(total) : played}</b><p>${ok.length === 6 ? 'bb per 100 in total' : ok.length ? `bb per 100, from ${ok.length} seat${ok.length > 1 ? 's' : ''} so far` : `hand${played === 1 ? '' : 's'} played. A seat needs ${ENOUGH} for a result.`}</p></div></div>
-      ${list.length ? `<p class="sub" style="margin-bottom:8px">Tap a spot to practice it.</p><ul class="rows">${list.slice(0, 12).map(row).join('')}</ul>` : `<p class="note">${played ? 'No mistakes yet. Keep playing to test more spots.' : 'Play your first session and your mistakes will be sorted here by what they cost.'}</p>`}
+      ${list.length ? `<p class="sub" style="margin-bottom:8px">Tap a spot to practise it.</p><ul class="rows">${list.slice(0, 12).map(row).join('')}</ul>` : `<p class="note">${played ? 'No mistakes yet. Keep playing to test more spots.' : 'Play your first session and your mistakes will be sorted here by what they cost.'}</p>`}
       ${list.length ? '' : '<button class="big" id="start" style="margin-top:16px">Start 20 hands</button>'}`;
-    view.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => begin(b.dataset.g)));
+    view.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => focus(b.dataset.g)));
     if ($('start')) $('start').onclick = () => begin();
+  }
+  // A spot tapped on Leaks must not quietly throw away a session that is still open.
+  function focus(g) {
+    if (!cur || cur.over || !cur.items.length) return begin(g);
+    const d = $('ask');
+    d.innerHTML = `<h2 id="ask-title">You have a session open</h2><p>You’re on hand ${cur.at + 1} of ${cur.q.length}. If you start this instead, the hands you’ve played still count, but you can’t finish that session${cur.q.length >= SESSION ? ', so it won’t count for your streak' : ''}.</p>
+      <div class="stack"><button class="big" id="keep">Carry on with it</button><button class="big line" id="swap">Practise this spot instead</button><button class="link" id="cancel">Cancel</button></div>`;
+    $('keep').onclick = () => { d.close(); go('practice'); };
+    $('swap').onclick = () => { d.close(); begin(g); };
+    $('cancel').onclick = () => d.close();
+    d.showModal();
   }
   function range(s, hand) {
     const R = 'AKQJT98765432', d = $('range');
@@ -308,7 +337,7 @@
   function go(t) { tab = t; if (t === 'practice' && cur && !cur.over && !cur.q[cur.at].cards) deal(); else draw(); }
   for (const t of ['home', 'practice', 'leaks']) $('tab-' + t).onclick = () => spots.length && go(t);
   addEventListener('keydown', (e) => {
-    if (tab !== 'practice' || !cur || cur.over || $('range').open || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (tab !== 'practice' || !cur || cur.over || $('range').open || $('ask').open || e.metaKey || e.ctrlKey || e.altKey) return;
     const s = byId[cur.q[cur.at].s], k = 'fcr'.indexOf(e.key.toLowerCase());
     if (cur.picked === null && k >= 0) { const a = s.actions.findIndex((x) => kindIndex(x.kind) === k); if (a >= 0) act(a); }
     if (cur.picked !== null && e.key.toLowerCase() === 'n') next();
@@ -321,6 +350,7 @@
       about = { solver: pre.solver, game: pre.game, flops: new Set(flops.spots.map((s) => s.board)).size };
       byId = Object.fromEntries(spots.map((s) => [s.id, s]));
       sessions = read('pt.sessions', []);
+      write('pt.check', 1); // finds out before the first hand if nothing can be stored
       const c = read('pt.current', null);
       if (c && c.q?.every((x) => byId[x.s])) cur = c;
       draw();

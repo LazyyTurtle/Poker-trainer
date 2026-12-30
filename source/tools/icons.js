@@ -1,0 +1,2 @@
+const {chromium}=require(require('child_process').execSync('npm root -g').toString().trim()+'/playwright');const fs=require('fs'),D=__dirname+'/../pwa-src/';fs.mkdirSync(D+'icons',{recursive:true});
+(async()=>{const b=await chromium.launch();for(const s of [180,192,512]){const p=await b.newPage({viewport:{width:s,height:s}});await p.setContent(`<style>body{margin:0}svg{display:block;width:${s}px;height:${s}px}</style>`+fs.readFileSync(D+'icon.svg','utf8'));await p.screenshot({path:D+`icons/icon-${s}.png`})}await b.close()})()

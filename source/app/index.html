@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Poker trainer</title>
+<meta name="claude:search" content="A poker GTO trainer for 6-max no-limit hold'em cash games. It deals practice hands on a dark green six-seat table, grades each fold, call or raise against solver answers in big blinds, and shows a leak report by seat and spot. Also known as a preflop trainer, range trainer or solver quiz.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"><main id="view"><p class="wait">Loading hands…</p></main>
+<nav aria-label="Sections"><button id="tab-home" type="button">Home</button><button id="tab-practice" type="button">Practice</button><button id="tab-leaks" type="button">Leaks</button></nav></div>
+<dialog id="range" aria-labelledby="range-title"></dialog>
+<dialog id="ask" aria-labelledby="ask-title"></dialog>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -6,7 +6,7 @@
     open: 'opening', 'vs-open': 'against an open', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
     cbet: 'on the flop after a check', 'vs-cbet': 'on the flop against a bet',
   };
-  const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5;
+  const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5, RECENT = 60; // leaks are judged on this many days
   const GOOD = 0.05;          // bb: closer than this is as good as the best play
   const MIXED = 0.1;          // an action the solver takes this often is a right answer
   const EASY_KEEP = 0.2;      // obvious hands are dealt this often, and count 1/this in averages
@@ -43,15 +43,17 @@
   const answers = (sessions) => sessions.flatMap((s) => s.items).sort((a, b) => a.t - b.t);
 
   // Per group: how often it comes up, what it costs, and which way the mistakes lean.
-  function groups(spots, sessions) {
+  // Hands dealt again because they were missed (k 'v') are left out: they aren't a fair sample of how someone plays.
+  // Only recent hands count, reaching further back when a spot has fewer than ENOUGH of them.
+  function groups(spots, sessions, now) {
     const out = {};
     for (const s of spots) {
       const g = (out[gid(s)] ||= { id: gid(s), sit: s.sit, seat: s.seat, per100: 0, n: 0, sw: 0, swl: 0, you: [0, 0, 0], solver: [0, 0, 0], bad: 0 });
       g.per100 += (s.prob / 6) * 100;
     }
-    for (const it of answers(sessions)) {
+    for (const it of answers(sessions).reverse()) {
       const g = out[it.g];
-      if (!g) continue;
+      if (!g || it.k === 'v' || (it.t < now - RECENT * DAY && g.n >= ENOUGH)) continue;
       g.n++; g.sw += it.w; g.swl += it.w * it.l; g.you[it.c]++; if (it.l > 0) g.bad++;
       it.m.forEach((p, i) => (g.solver[i] += p / 100));
     }
@@ -79,7 +81,7 @@
   }
   // What today's session is made of. The same history always gives the same plan.
   function plan(spots, sessions, now) {
-    const gs = Object.values(groups(spots, sessions)), n = gs.reduce((s, g) => s + g.n, 0);
+    const gs = Object.values(groups(spots, sessions, now)), n = answers(sessions).length;
     const rows = [], due = Math.min(REVIEWS, reviews(sessions, now).length);
     let left = SESSION - RANDOM - due;
     if (n < BASELINE) {
