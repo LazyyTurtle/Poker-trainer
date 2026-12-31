@@ -1,18 +1,23 @@
 // Rules of the trainer: which hands to deal, how to price an answer, what the leaks are. No page code here.
 (function (root) {
   const SEATS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-  const SEAT_NAMES = { UTG: 'Under the gun', HJ: 'Hijack', CO: 'Cutoff', BTN: 'Button', SB: 'Small blind', BB: 'Big blind' };
+  const SEAT_NAMES = { UTG: 'Under the gun', HJ: 'Hijack', CO: 'Cutoff', BTN: 'Button', SB: 'Small blind', BB: 'Big blind', UTG1: 'UTG+1', LJ: 'Lojack' };
+  const SEATS8 = ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']; // tournaments: eight players
+  const seatsOf = (s) => (s.stack ? SEATS8 : SEATS);
   const SITS = {
     open: 'opening', 'vs-open': 'against an open', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
     cbet: 'on the flop after a check', 'vs-cbet': 'on the flop against a bet',
     barrel: 'on the turn after a check', 'vs-barrel': 'on the turn against a bet', probe: 'first to act on the turn',
+    mopen: 'opening', 'mvs-open': 'against a raise', 'mvs-jam': 'against an all-in', 'mvs-rejam': 'raising, then facing an all-in',
   };
   const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5, RECENT = 60, SLIP = 0.15, WINDOW = 100, TEST = 2; // leaks are judged on this many days
   const GOOD = 0.05;          // bb: closer than this is as good as the best play
   const MIXED = 0.1;          // an action the solver takes this often is a right answer
   const EASY_KEEP = 0.2;      // obvious hands are dealt this often, and count 1/this in averages
 
-  const gid = (s) => s.sit + '-' + s.seat;
+  const gid = (s) => (s.stack ? 'm' : '') + s.sit + '-' + s.seat; // only tournament spots have a stack
+  // A session is all cash or all tournament, so their results never mix.
+  const isTour = (session) => /^m\d/.test(session.items[0]?.s || '');
   const groupName = (g) => { const i = g.lastIndexOf('-'); return SEAT_NAMES[g.slice(i + 1)] + ' ' + SITS[g.slice(0, i)]; };
   const kindIndex = (k) => (k === 'fold' ? 0 : k === 'call' || k === 'check' ? 1 : 2);
   const combosOf = (h) => (h.length === 4 ? 1 : h.length === 2 ? 6 : h[2] === 's' ? 4 : 12);
@@ -50,7 +55,7 @@
     const out = {};
     for (const s of spots) {
       const g = (out[gid(s)] ||= { id: gid(s), sit: s.sit, seat: s.seat, per100: 0, n: 0, sw: 0, swl: 0, you: [0, 0, 0], solver: [0, 0, 0], bad: 0 });
-      g.per100 += (s.prob / 6) * 100;
+      g.per100 += (s.prob / seatsOf(s).length) * 100;
     }
     for (const it of answers(sessions).reverse()) {
       const g = out[it.g];
@@ -207,5 +212,5 @@
     return list.filter((s) => s && str(s.id, /^s\d+$/) && num(s.start) && Array.isArray(s.items) && s.items.length && s.items.length <= SESSION && s.items.every(ok))
       .map((s) => ({ id: s.id, start: s.start, kind: ['daily', 'focus', 'replay'].includes(s.kind) ? s.kind : 'daily', items: s.items.map(({ s: a, g, h, x, k, a: act, c, l, w, m, t, y }) => ({ s: a, g, h, x, k, a: act, c, l, w, m, t, y })) }));
   }
-  root.T = { WINDOW, checkWeight, handType, flopTypes, average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
+  root.T = { seatsOf, isTour, WINDOW, checkWeight, handType, flopTypes, average, clean, streak, SEATS, SEAT_NAMES, SITS, SESSION, ENOUGH, gid, groupName, kindIndex, grade, easy, pickHand, groups, reviews, plan, queue, trend, merge, answers };
 })(typeof window === 'undefined' ? globalThis : window);

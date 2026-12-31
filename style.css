@@ -79,6 +79,9 @@ button.seat{border:0;padding:0}.seat[aria-pressed=true]{outline:3px solid #fff;o
 /* four cards sit below the side seats, with the turn a little apart */
 .mid.turn{top:27%}.mid.turn .board{--w:min(11.5cqw,10cqh)}.mid.turn .card:nth-child(4){margin-left:6px}.act span{display:block;color:var(--ink);font-weight:500;font-size:14px;margin-bottom:2px;white-space:nowrap}
 @media (max-height:700px){.mid.turn{top:17.5%;gap:1cqh}.mid.turn .pot{font-size:17px}.mid.turn .board{--w:min(9.4cqw,10cqh)}.mid.turn .board{gap:4px}.mid.turn .act{font-size:14px}.act span{font-size:13px;margin:0}}
+.game{margin-bottom:10px}
+/* eight seats: the words in the middle fit between the side seats */
+.mid.eight{top:33%;left:24%;right:24%}.mid.eight .act{white-space:nowrap}@media(max-height:700px){.mid.eight{top:30%;gap:1cqh}.mid.eight .pot{font-size:19px}.mid.eight .act{font-size:13px}}
 html{background:var(--bg)}body{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 #app{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 /* iOS blurs whatever sits near the status bar in a home screen app, unless a solid full-width fixed bar is there. This is that bar, and it keeps the text below it. */

@@ -46,4 +46,13 @@ for f in tf:
         out.append({"id":id_,"hands":n['hands']})
     json.dump(out,open(D+'data/'+os.path.basename(f),'w'),separators=(",",":"))
 json.dump({"spots":turns},open(D+'data/turns.json','w'),separators=(",",":")); print(per,'flops with turns',len(turns),'turn spots')
+tour=[]; stacks=sorted(glob.glob(A+'data/mtt-*.json'))
+for f in stacks:
+    d=json.load(open(f))
+    for s in d['spots']:
+        held=flag(s['hands'])
+        if len(s['hands'])-held<20 or s['prob']<.0005: continue          # too rare or too unsettled to practise
+        s['invested']=[round(x-.125,2) for x in s['invested']]             # the ante is already in the pot, not part of a bet
+        s['prob']=round(s['prob']/len(stacks),7); tour.append(s)
+json.dump({"spots":tour},open(D+'data/mtt.json','w'),separators=(",",":")); print(len(stacks),'stack sizes',len(tour),'tournament spots')
 print(boards,len(spots),'flop spots',sum(os.path.getsize(x) for x in glob.glob(D+'data/*'))//1024,'KB')

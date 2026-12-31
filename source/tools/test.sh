@@ -12,3 +12,4 @@ node tools/notch_test.js
 node tools/backup_test.js
 node tools/leaks_test.js
 node tools/hands_test.js
+node tools/tour_test.js

@@ -60,6 +60,8 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 - Big blind calling one raise: 25 boards against the button, and 12 each against the cutoff, hijack and under the gun. The boards are in `tools/flops_bb.py`.
 - Turns: 24 of those flops (6 per raiser) with four turn cards each, in `tools/turns.py`. Lines: the raiser is checked to after a called flop bet (`barrel`), the big blind faces that second bet (`vs-barrel`), and the big blind acts first after both checked the flop (`probe`). Solved to 0.2% of the pot, because the big blind's rare raises need it. The turn line follows whichever flop bet size the solver prefers.
 - To test how settled an answer is, restart the solver first. Solving the same spot again carries on from the last solution and flatters the comparison.
+- Tournaments (`tools/mtt.py`, `app/data/mtt-<stack>.json`): eight players, equal stacks of 10, 15, 20 and 25 bb, 0.125 bb ante each, no rake, chips only (no payout pressure). All in or fold at 10 bb. Deeper, a raise to 2 bb (small blind 2.5) or all in; re-raises are all in; only the big blind calls a small raise; no limping. Brendan agreed the table setup. Spots have a `stack`, ids start with `m<stack>-`, and `invested` leaves out the ante.
+- A session is all cash or all tournament (`isTour` in `app/logic.js`). Progress, plan, repeats and Leaks use one game at a time; the streak and backup use both. `pt.mode` remembers the switch, and the open tournament session is in `pt.current.m`.
 - Values assume the player follows each action up as well as possible (`/api/exploit` in GTOpen, which its own practice mode uses). Until 30 December 2026 they came from `/api/node`, which assumes the solver's own follow-up. That is untrained after plays it never makes, so some flop mistakes looked several bb too expensive. Results saved before then keep their old costs.
 - Flops make up about 14% of the random check hands however many boards there are (`checkWeight` in `app/logic.js`), so the progress bars stay comparable. Turns are never random check hands.
 - Each board gives 3 decisions: the button after a check, and the big blind against each of two bet sizes (33% and 75% of the pot).
@@ -161,6 +163,7 @@ Needed if the stakes, rake, stack size or bet sizes change.
    python3 export_pre.py             # writes app/data/preflop.json
    python3 flops_bb.py ../flops_new   # 61 flops, about an hour, up to 2 GB; copy them to app/data after
    python3 turns.py ../turns_new     # 24 flops with turns, about 45 minutes; copy them too
+   python3 mtt.py ../mtt_new 10 15 20 25   # tournaments, about 6 minutes; needs only the running server, copy them too
    ```
 5. Build, test and release as above.
 
