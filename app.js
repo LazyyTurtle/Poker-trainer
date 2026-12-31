@@ -168,19 +168,20 @@
   const getJSON = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); };
   async function hands(spot) {
     if (spot.hands) return spot;
-    const o = spot.seat === 'BB' ? spot.vs : spot.seat, k = (o === 'BTN' ? '' : o + '-') + spot.board; // who raised before the flop
-    const f = await (flopFiles[k] ||= getJSON(`data/flop-${k}.json`).catch((e) => { delete flopFiles[k]; throw e; }));
+    const o = spot.seat === 'BB' ? spot.vs : spot.seat, k = spot.turn ? `turn-${o}-${spot.board.slice(0, 6)}` : 'flop-' + (o === 'BTN' ? '' : o + '-') + spot.board; // o raised before the flop
+    const f = await (flopFiles[k] ||= getJSON(`data/${k}.json`).catch((e) => { delete flopFiles[k]; throw e; }));
     for (const n of f) byId[n.id].hands = n.hands;
     return spot;
   }
 
   /* ---------- words ---------- */
   const RAISE = { open: 'Raise', 'vs-open': '3-bet', 'vs-3bet': '4-bet', 'vs-4bet': '5-bet' };
+  const faces = (s) => s.sit.startsWith('vs-'); // after the flop: is there a bet to answer?
   function actName(s, a) {
     if (a.kind === 'fold') return ['Fold', ''];
     if (a.kind === 'check') return ['Check', ''];
     if (a.kind === 'call') return ['Call', bb(s.board ? a.amount : a.to - s.invested[SEATS.indexOf(s.seat)]) + ' bb'];
-    if (s.board) return [s.sit === 'cbet' ? 'Bet' : 'Raise', (s.sit === 'cbet' ? '' : 'to ') + bb(a.amount) + ' bb'];
+    if (s.board) return [faces(s) ? 'Raise' : 'Bet', (faces(s) ? 'to ' : '') + bb(a.amount) + ' bb'];
     return [a.to >= 99.9 ? 'All in' : RAISE[s.sit], a.to >= 99.9 ? '100 bb' : 'to ' + bb(a.to) + ' bb'];
   }
   const label = (s, a) => actName(s, a).filter(Boolean).join(' ').replace(/ bb$/, '');
@@ -196,8 +197,11 @@
     if (s.sit === 'vs-open') return `${o} raises to ${bb(s.invested[SEATS.indexOf(s.vs)])} bb`;
     if (s.sit === 'vs-3bet') return `${o} 3-bets to ${bb(s.invested[SEATS.indexOf(s.vs)])} bb`;
     if (s.sit === 'vs-4bet') return `${o} 4-bets to ${bb(s.invested[SEATS.indexOf(s.vs)])} bb`;
-    return s.sit === 'cbet' ? 'Big blind checks to you' : `${o} bets ${bb(s.bet)} bb`;
+    return s.sit === 'probe' ? 'You act first' : !faces(s) ? 'Big blind checks to you' : `${o} bets ${bb(s.bet)} bb`;
   }
+
+  // What happened on the flop, for a hand that starts on the turn.
+  const recap = (s) => (s.sit === 'probe' ? 'Flop: you both checked' : s.sit === 'barrel' ? `Flop: you bet ${bb(s.lead)}, BB called` : `Flop: you called ${bb(s.lead)}`);
 
   /* ---------- table ---------- */
   const SLOT = [[50, 90], [14, 66], [14, 27], [50, 8], [86, 27], [86, 66]];
@@ -207,8 +211,8 @@
       const k = (i - me + 6) % 6, [x, y] = SLOT[k];
       let cls = 'seat', t = 'Folded';
       if (s.board) {
-        if (k === 0) t = s.seat === 'BB' ? 'You checked' : 'You raised before the flop';
-        else if (p === s.vs) { cls += s.sit === 'cbet' ? ' in' : ' hot'; t = s.sit === 'cbet' ? 'Checks' : 'Bets ' + bb(s.bet); }
+        if (k === 0) t = s.sit === 'probe' ? 'First to act' : s.sit === 'barrel' ? 'You bet the flop' : s.seat === 'BB' ? 'You checked' : 'You raised before the flop';
+        else if (p === s.vs) { cls += faces(s) ? ' hot' : ' in'; t = faces(s) ? 'Bets ' + bb(s.bet) : s.sit === 'probe' ? 'To act' : 'Checks'; }
       } else {
         const put = s.invested[i];
         if (k === 0) t = put ? (s.sit === 'open' || s.sit === 'vs-open' ? `Posted ${bb(put)} bb` : `Raised to ${bb(put)} bb`) : '100 bb';
@@ -220,7 +224,7 @@
         ? `<div class="seat me" style="left:${x}%;top:${y}%">You, ${SEAT_NAMES[p].toLowerCase()}<small>${t}</small>${d}</div>`
         : `<div class="${cls}" style="left:${x}%;top:${y}%">${p}<small>${t}</small>${d}</div>`;
     }).join('');
-    return `<div class="table"><div class="oval"></div>${seats}<div class="mid${s.board ? '' : ' low'}"><div class="pot">Pot ${bb(s.pot)} bb</div>${s.board ? `<div class="board">${cardsOf(s.board).map(card).join('')}</div>` : ''}<div class="act">${situation(s)}</div></div><div class="hole">${cards.map(card).join('')}</div></div>`;
+    return `<div class="table"><div class="oval"></div>${seats}<div class="mid${s.turn ? ' turn' : s.board ? '' : ' low'}"><div class="pot">Pot ${bb(s.pot)} bb</div>${s.board ? `<div class="board">${cardsOf(s.board).map(card).join('')}</div>` : ''}<div class="act">${s.turn ? `<span>${recap(s)}</span>` : ''}${situation(s)}</div></div><div class="hole">${cards.map(card).join('')}</div></div>`;
   }
 
   /* ---------- sessions ---------- */
@@ -299,10 +303,10 @@
       : p.rows.filter((r) => !r.test).map((r) => li(r.n, groupName(r.g))).join('') + (tests ? li(tests, 'Spots you’ve tested least') : '') + (p.reviews ? li(p.reviews, `Hands you missed before${p.waiting > p.reviews ? `, of ${p.waiting} waiting` : ''}`) : '') + li(p.random, 'Random hands, to track progress');
     view.innerHTML = `${warning()}<p class="sub">6-max cash, 0.01/0.02, 100 bb</p>${b ? reminder(b, now) : ''}${streakBox(now)}
       <section class="felt"><h1>${going ? `Hand ${cur.at + 1} of ${cur.q.length}` : '20 hands'}</h1><p>${going ? 'You have a session open.' : p.baseline ? `Finding your level: ${p.done} of ${p.need} hands played` : p.sure ? 'Picked from where you lose the most' : 'Best guess so far at where you lose the most'}</p>
-      ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<details class="in"><summary>What’s in it</summary><ul>${rows}</ul></details><button class="big" id="start">Start</button><button class="big line" id="flop" style="margin-top:10px">Flop hands only</button>`}</section>
+      ${going ? '<div class="stack" style="margin-top:14px"><button class="big" id="resume">Carry on</button><button class="big line" id="start">Start a new one</button></div>' : `<details class="in"><summary>What’s in it</summary><ul>${rows}</ul></details><button class="big" id="start">Start</button><button class="big line" id="flop" style="margin-top:10px">Flop and turn only</button>`}</section>
       <section><h2>Your progress</h2><p class="sub" style="margin:2px 0 14px">Big blinds lost per 100 random hands</p>
       ${avg.n ? `<p class="verdict">${verdict}</p><p class="sub" style="margin:2px 0 14px">${why}</p><ul class="bars trend">${bar(tr.last.n < T.WINDOW ? `Last ${tr.last.n} hand${tr.last.n === 1 ? '' : 's'}` : `Last ${T.WINDOW} hands`, tr.last, 'var(--gold)', true)}${full ? bar(`${T.WINDOW} before that`, tr.before, 'var(--edge)') : ''}${avg.n > T.WINDOW ? bar('All time', avg, 'var(--sky)') : ''}</ul>` : '<p class="note">Play a session and your first result shows up here.</p>'}</section>
-      <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are the big blind calling a raise from the button, cutoff, hijack or under the gun, on ${about.flops} boards. They were solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
+      <details><summary>Where the answers come from</summary><p>Answers were solved with ${esc(about.solver)} for this game: ${esc(about.game)}.</p><p>Before the flop the solver estimates how each hand plays later, so treat close decisions as close. It calls opens a little less than a full solution would.</p><p>Flop hands are the big blind calling a raise from the button, cutoff, hijack or under the gun, on ${about.flops} boards. Turn hands use some of the same flops, with four turn cards each. They were all solved to the river with a few bet sizes. A play counts as good if it costs 0.05 bb or less, or the solver picks it at least 10% of the time.</p><p id="saved">${{ saved: 'Your results are saved privately to your account.', local: 'Your results are saved on this device.', blocked: 'Your results aren’t being saved. This phone won’t store them.', failed: 'The last save to your account failed. Your results are still on this device.' }[saveState === 'saved' ? 'saved' : blocked() ? 'blocked' : saveState]}</p></details>
       ${b ? backupMenu(b, now) : ''}
       <details${moved ? ' open' : ''}><summary>Move your results</summary><p>Use this to carry your hands and streak to another copy of the trainer. Tap Copy results in the old one, then Paste results in the new one.</p><div class="row"><button class="big line" id="copy">Copy results</button><button class="big line" id="paste">Paste results</button></div><textarea id="code" aria-label="Results code" rows="3" hidden autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><p id="moved" role="status">${esc(moved)}</p></details>`;
     moved = '';
@@ -319,9 +323,9 @@
   const color = (s, k) => { const i = kindIndex(s.actions[k].kind); return COLORS[i + (i === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]; };
   // One fact from the solved range: how many hands it plays here, and whether this is one of them.
   function reason(s, e) {
-    const inn = (k) => (s.sit === 'cbet' ? s.actions[k].kind !== 'check' : s.actions[k].kind !== 'fold');
+    const inn = (k) => (s.board && !faces(s) ? s.actions[k].kind !== 'check' : s.actions[k].kind !== 'fold');
     const sum = (x) => s.actions.reduce((t, a, k) => t + (inn(k) ? x(a, k) : 0), 0), all = sum((a) => a.freq), me = sum((a, k) => e[1][k]);
-    const verb = s.sit === 'cbet' ? 'bets' : s.sit === 'open' ? 'plays' : 'continues with', some = s.board || s.sit === 'open' || s.sit === 'vs-open' ? 'hands' : 'its hands';
+    const verb = s.board && !faces(s) ? 'bets' : s.sit === 'open' ? 'plays' : 'continues with', some = s.board || s.sit === 'open' || s.sit === 'vs-open' ? 'hands' : 'its hands';
     return `The solver ${verb} ${pc(all)} of ${some} here, ${me >= 0.9 ? 'and this is one of them' : me <= 0.1 ? 'and this isn’t one of them' : `and this one ${pc(me)} of the time`}.`;
   }
   function practice() {
@@ -372,7 +376,7 @@
   const WORD = [['fold', 'folds'], ['call or check', 'calls or checks'], ['raise', 'raises']];
   function lean(g) {
     const { kind, you, solver } = g.lean, w = WORD[kind];
-    const nm = kind === 1 ? (g.sit === 'cbet' ? ['check', 'checks'] : ['call', 'calls']) : kind === 2 ? (g.sit === 'cbet' ? ['bet', 'bets'] : w) : w;
+    const nm = kind === 1 ? (/^(cbet|barrel|probe)$/.test(g.sit) ? ['check', 'checks'] : ['call', 'calls']) : kind === 2 ? (/^(cbet|barrel|probe)$/.test(g.sit) ? ['bet', 'bets'] : w) : w;
     return Math.abs(you - solver) < 4 ? `Your mix matches the solver’s. ${g.bad} of ${g.n} were mistakes.` : `You ${nm[0]} ${you}%. The solver ${nm[1]} ${solver}% with the same hands.`;
   }
   const size = (v) => { const x = Math.round(v * 10) / 10; return x < 0.5 ? 'Small' : x < 1.5 ? 'Medium' : 'Big'; }; // judged on the number as shown
@@ -496,8 +500,8 @@
 
   async function boot() {
     try {
-      const [pre, flops] = await Promise.all([getJSON('data/preflop.json'), getJSON('data/flops.json')]);
-      spots = [...pre.spots, ...flops.spots];
+      const [pre, flops, turns] = await Promise.all(['preflop', 'flops', 'turns'].map((x) => getJSON(`data/${x}.json`)));
+      spots = [...pre.spots, ...flops.spots, ...turns.spots];
       about = { solver: pre.solver, game: pre.game, flops: new Set(flops.spots.map((s) => s.board)).size };
       byId = Object.fromEntries(spots.map((s) => [s.id, s]));
       sessions = read('pt.sessions', []);

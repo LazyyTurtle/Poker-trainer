@@ -32,4 +32,18 @@ for f in files:
     held=[x+flag(q['hands']) for x,q in zip([0]*len(out),out)]; low=min(len(q['hands'])-h for q,h in zip(out,held)); assert low>=60,(f,low)
     json.dump(out,open(D+f"data/flop-{at}{d['board']}.json",'w'),separators=(",",":"))
 json.dump({"spots":spots},open(D+'data/flops.json','w'),separators=(",",":"))
+tf=sorted(glob.glob(A+'data/turn-*.json')); per={}; turns=[]
+for f in tf: k=json.load(open(f))['vs']; per[k]=per.get(k,0)+1
+for f in tf:
+    d=json.load(open(f)); o=d['vs']; out=[]; k=d['flop_choice']; cb,vs=d['flop_nodes'][0],d['flop_nodes'][k]; cards=len({n['turn'] for n in d['nodes']}); start=srp(o)/per[o]/cards
+    for n in d['nodes']:
+        p=start*(cb[0] if n['sit']=='probe' else cb[k]*vs[1])
+        if n['sit']=='vs-barrel': p*=[b['freq'] for a in d['nodes'] if a['sit']=='barrel' and a['turn']==n['turn'] for b in a['actions'] if b['kind']!='check'][0]
+        id_=f"{n['sit']}-{n['seat']}-{o+'-' if n['seat']=='BB' else ''}{d['flop']}{n['turn']}"
+        held=flag(n['hands']); assert len(n['hands'])-held>=60,(id_,len(n['hands']),held)
+        turns.append({"id":id_,"sit":n['sit'],"seat":n['seat'],"vs":o if n['seat']=='BB' else 'BB',"board":d['flop']+n['turn'],"turn":1,"lead":0 if n['sit']=='probe' else d['flop_bet'],"prob":round(p,7),"pot":n['pot'],
+          "bet":round(abs(n['put'][1]-n['put'][0]),2),"actions":[{"kind":a['kind'],"amount":round(a['amount'],2),"freq":a['freq']} for a in n['actions']]})
+        out.append({"id":id_,"hands":n['hands']})
+    json.dump(out,open(D+'data/'+os.path.basename(f),'w'),separators=(",",":"))
+json.dump({"spots":turns},open(D+'data/turns.json','w'),separators=(",",":")); print(per,'flops with turns',len(turns),'turn spots')
 print(boards,len(spots),'flop spots',sum(os.path.getsize(x) for x in glob.glob(D+'data/*'))//1024,'KB')

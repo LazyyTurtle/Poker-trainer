@@ -5,6 +5,7 @@
   const SITS = {
     open: 'opening', 'vs-open': 'against an open', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
     cbet: 'on the flop after a check', 'vs-cbet': 'on the flop against a bet',
+    barrel: 'on the turn after a check', 'vs-barrel': 'on the turn against a bet', probe: 'first to act on the turn',
   };
   const SESSION = 20, RANDOM = 4, REVIEWS = 6, ENOUGH = 30, BASELINE = 120, DAY = 864e5, RECENT = 60, SLIP = 0.15, WINDOW = 100, TEST = 2; // leaks are judged on this many days
   const GOOD = 0.05;          // bb: closer than this is as good as the best play
@@ -132,18 +133,18 @@
     return { baseline: false, sure: top.every((g) => g.sure), reviews: due, waiting, random: RANDOM, rows };
   }
   // How likely a spot is as a random check hand. Flops share the weight the first 25 boards (button against big blind) had,
-  // however many boards there are, so the progress bars keep measuring the same mix of hands.
+  // however many boards there are, and turns are left out, so the progress bars keep measuring the same mix of hands.
   function checkWeight(spots) {
-    const root = (l) => l.reduce((t, s) => t + Math.sqrt(s.prob), 0), flop = spots.filter((s) => s.board);
+    const root = (l) => l.reduce((t, s) => t + Math.sqrt(s.prob), 0), flop = spots.filter((s) => s.board && !s.turn);
     const f = flop.length ? root(flop.filter((s) => s.vs === 'BTN' || s.seat === 'BTN')) / root(flop) : 1;
-    return (s) => Math.sqrt(s.prob) * (s.board ? f : 1);
+    return (s) => (s.turn ? 0 : Math.sqrt(s.prob) * (s.board ? f : 1));
   }
   // A queue of {spot, k}: k is r (random check hand), w (chosen spot) or v (a hand you missed, with its hand).
   function queue(spots, sessions, now, rnd, only) {
     const by = (g) => spots.filter((s) => gid(s) === g), q = [];
     const from = (g) => weighted(by(g), (s) => s.prob + 0.002, rnd);
     if (only === 'flop') {
-      // Flop hands only: missed ones first, then every flop situation, leaning towards the ones that cost the most.
+      // Flop and turn hands only: missed ones first, then every such situation, leaning towards the ones that cost the most.
       const flop = spots.filter((s) => s.board), ids = new Set(flop.map((s) => s.id)), gs = Object.values(groups(flop, sessions, now));
       for (const r of reviews(sessions, now).filter((r) => ids.has(r.s)).slice(0, REVIEWS)) q.push({ s: r.s, k: 'v', h: r.h });
       for (const g of gs) q.push({ s: from(g.id).id, k: 'w' });

@@ -1,6 +1,6 @@
 const fs=require('fs'),assert=require('assert');require('../dist/logic.js');const T=globalThis.T,D=__dirname+'/../dist/data/';
-const pre=JSON.parse(fs.readFileSync(D+'preflop.json')).spots,fl=JSON.parse(fs.readFileSync(D+'flops.json')).spots,spots=[...pre,...fl];
-const key=s=>{const o=s.seat==='BB'?s.vs:s.seat;return(o==='BTN'?'':o+'-')+s.board},files={};const hands=s=>s.hands||(s.hands=(files[key(s)]||=JSON.parse(fs.readFileSync(D+'flop-'+key(s)+'.json'))).find(x=>x.id===s.id).hands);
+const pre=JSON.parse(fs.readFileSync(D+'preflop.json')).spots,fl=JSON.parse(fs.readFileSync(D+'flops.json')).spots,tu=JSON.parse(fs.readFileSync(D+'turns.json')).spots,spots=[...pre,...fl,...tu];
+const key=s=>{const o=s.seat==='BB'?s.vs:s.seat;return s.turn?`turn-${o}-${s.board.slice(0,6)}`:'flop-'+(o==='BTN'?'':o+'-')+s.board},files={};const hands=s=>s.hands||(s.hands=(files[key(s)]||=JSON.parse(fs.readFileSync(D+key(s)+'.json'))).find(x=>x.id===s.id).hands);
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 // data: every hand has one number per action, frequencies add to 1, and what the solver mostly plays is (nearly) the best EV
 let n=0,off=0,worst=0;for(const s of spots)for(const [h,e] of Object.entries(hands(s))){assert.equal(e[1].length,s.actions.length);assert.equal(e[2].length,s.actions.length);assert(e[2].every(Number.isFinite));assert(Math.abs(e[1].reduce((a,b)=>a+b)-1)<.03,s.id+h+e[1]);if(e[3])continue;n++;{const b=Math.max(...e[2]);assert(e[1][e[2].indexOf(b)]>=.1||b-e[2][e[1].indexOf(Math.max(...e[1]))]<=.0501,'contradiction '+s.id+h)}
@@ -10,6 +10,9 @@ console.log('hands',n,'main play worse than best by >0.05bb:',off,(off/n*100).to
 {const o=new Set(fl.map(s=>s.seat==='BB'?s.vs:s.seat));assert.deepEqual([...o].sort(),['BTN','CO','HJ','UTG']);assert.equal(new Set(spots.map(s=>s.id)).size,spots.length);
 const was=JSON.parse(fs.readFileSync(__dirname+'/flop-ids.json'));for(const i of was)assert(fl.some(s=>s.id===i),'lost '+i)}
 {const w=T.checkWeight(spots),t=l=>l.reduce((a,s)=>a+w(s),0),share=t(fl)/t(spots);console.log('flop share of random hands',share.toFixed(3));assert(Math.abs(share-.138)<.003)} // the progress bars measure the same mix as before
+// turns: every line for every raiser, four different turn cards a flop, and never a random check hand
+{for(const o of['BTN','CO','HJ','UTG'])for(const g of['barrel-'+o,'vs-barrel-BB-'+o,'probe-BB-'+o])assert(tu.some(s=>s.id.startsWith(g+'-')),g);assert(tu.every(s=>s.board.length===8&&new Set(s.board.match(/../g)).size===4));const w=T.checkWeight(spots);assert(tu.every(s=>w(s)===0))
+for(const s of tu)for(const h of Object.keys(hands(s)))assert(!s.board.includes(h.slice(0,2))&&!s.board.includes(h.slice(2)),'card dealt twice '+s.id+h)}
 // grading
 assert.deepEqual(T.grade([1,[.95,.05],[0,-.3]],1),{good:false,loss:.3,best:0,main:0});
 assert(T.grade([1,[.8,.2],[0,-.3]],1).good);assert(T.grade([1,[1,0],[0,-.04]],1).good);
@@ -22,7 +25,7 @@ console.log(gs.slice(0,3).map(g=>[g.id,g.n,g.cost.toFixed(2),JSON.stringify(g.le
 assert.equal(gs[0].id,'vs-open-BB');assert.equal(gs[0].lean.kind,0);assert(gs[0].lean.you>gs[0].lean.solver);
 const p=T.plan(spots,ses,now);console.log(JSON.stringify(p));assert.equal(p.rows[0].g,'vs-open-BB');assert.equal(p.rows.filter(r=>r.test).length,2);assert.equal(p.rows.reduce((s,r)=>s+r.n,0)+p.reviews+p.random,20);
 assert.equal(T.queue(spots,ses,now,rnd,'vs-open-BB').every(x=>x.s.startsWith('vs-open-BB')),true);
-{const q=T.queue(spots,ses,now,rnd,'flop');assert.equal(q.length,20);assert(q.every(x=>byId[x.s].board));assert(q.every(x=>x.k!=='r'));assert.equal(new Set(q.map(x=>T.gid(byId[x.s]))).size,5);assert.equal(T.queue(spots,[],now,rnd,'flop').length,20)}
+{const q=T.queue(spots,ses,now,rnd,'flop');assert.equal(q.length,20);assert(q.every(x=>byId[x.s].board));assert(q.every(x=>x.k!=='r'));assert.equal(new Set(q.map(x=>T.gid(byId[x.s]))).size,11);assert.equal(T.queue(spots,[],now,rnd,'flop').length,20)}
 // a missed hand returns, and goes away after enough good answers
 const I=(l,t)=>({s:'a',h:'AA',g:'x',l,t,w:1,m:[0,0,0],c:0});const S=(...i)=>[{id:'1',start:0,items:i}];
 assert.equal(T.reviews(S(I(1,0)),1).length,1);assert.equal(T.reviews(S(I(1,0),I(0,10)),20).length,0);assert.equal(T.reviews(S(I(1,0),I(0,10)),864e5+11).length,1);assert.equal(T.reviews(S(I(1,0),I(0,1),I(0,2),I(0,3),I(0,4)),1e12).length,1); // same-day drilling doesn't clear it

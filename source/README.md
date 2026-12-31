@@ -58,8 +58,10 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 
 **Flop**
 - Big blind calling one raise: 25 boards against the button, and 12 each against the cutoff, hijack and under the gun. The boards are in `tools/flops_bb.py`.
+- Turns: 24 of those flops (6 per raiser) with four turn cards each, in `tools/turns.py`. Lines: the raiser is checked to after a called flop bet (`barrel`), the big blind faces that second bet (`vs-barrel`), and the big blind acts first after both checked the flop (`probe`). Solved to 0.2% of the pot, because the big blind's rare raises need it. The turn line follows whichever flop bet size the solver prefers.
+- To test how settled an answer is, restart the solver first. Solving the same spot again carries on from the last solution and flatters the comparison.
 - Values assume the player follows each action up as well as possible (`/api/exploit` in GTOpen, which its own practice mode uses). Until 30 December 2026 they came from `/api/node`, which assumes the solver's own follow-up. That is untrained after plays it never makes, so some flop mistakes looked several bb too expensive. Results saved before then keep their old costs.
-- Flops make up about 14% of the random check hands however many boards there are (`checkWeight` in `app/logic.js`), so the progress bars stay comparable.
+- Flops make up about 14% of the random check hands however many boards there are (`checkWeight` in `app/logic.js`), so the progress bars stay comparable. Turns are never random check hands.
 - Each board gives 3 decisions: the button after a check, and the big blind against each of two bet sizes (33% and 75% of the pot).
 - Solved to the river with few bet sizes. Remaining error is 0.30% to 0.59% of the pot.
 - There are no turn or river decisions in the app.
@@ -78,12 +80,12 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 
 ```
 app/            index.html, style.css, logic.js (rules), app.js (screens, saving)
-app/data/       raw solver output: preflop.json and one flop file each: flop-<board>.json against the button, flop-<seat>-<board>.json against the others
+app/data/       raw solver output: preflop.json and one flop file each: flop-<board>.json against the button, flop-<seat>-<board>.json against the others; turn-<seat>-<flop>.json for turns
 pwa-src/        home screen extras: pwa.js, sw.js, icon.svg, icons/, fonts/ (Barlow, OFL)
 tools/build.py  app/ -> dist/   the version inside Claude
 tools/pwa.py    dist/ -> pwa/   the home screen version, with a version stamp in sw.js
 tools/test.sh   builds both and runs every test
-tools/gt.py, trial.py, export_pre.py, flops_bb.py   solver scripts
+tools/gt.py, trial.py, export_pre.py, flops_bb.py, turns.py   solver scripts
 tools/icons.js  redraws the icon PNGs from icon.svg
 vercel/         the two files used to deploy
 ```
@@ -96,7 +98,7 @@ vercel/         the two files used to deploy
 
 **A hand** inside a spot: `[reach, [frequency per action], [value in bb per action]]`, with an extra `1` at the end if it must not be dealt. Preflop hands are classes such as `AKs`. Flop hands are exact cards such as `Kc9s`.
 
-`flops.json` lists the flop spots without their hands. The hands load from the flop's own file when first needed. Button spots keep their first ids (`vs-cbet-BB-<board>-1`), and the others name the raiser (`vs-cbet-BB-CO-<board>-1`). `vs` is the other player.
+`flops.json` lists the flop spots without their hands. The hands load from the flop's own file when first needed. Button spots keep their first ids (`vs-cbet-BB-<board>-1`), and the others name the raiser (`vs-cbet-BB-CO-<board>-1`). `vs` is the other player. `turns.json` lists the turn spots: `board` has four cards, `turn` is 1 and `lead` is the flop bet in bb.
 
 **Saved results**: a list of sessions, `{id, start, kind, items}`. `kind` is `daily`, `focus` or `replay`. Each item is one answer:
 
@@ -158,6 +160,7 @@ Needed if the stakes, rake, stack size or bet sizes change.
    python3 trial.py '[1,2]' 900      # preflop solve, about 7 minutes on 4 cores
    python3 export_pre.py             # writes app/data/preflop.json
    python3 flops_bb.py ../flops_new   # 61 flops, about an hour, up to 2 GB; copy them to app/data after
+   python3 turns.py ../turns_new     # 24 flops with turns, about 45 minutes; copy them too
    ```
 5. Build, test and release as above.
 
