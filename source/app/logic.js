@@ -5,7 +5,7 @@
   const SEATS8 = ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']; // tournaments: eight players
   const seatsOf = (s) => (s.stack ? SEATS8 : SEATS);
   const SITS = {
-    open: 'opening', 'vs-open': 'against an open', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
+    open: 'opening', 'vs-open': 'against an open', 'vs-big': 'against a bigger raise', 'vs-limp': 'against a limp', 'vs-3bet': 'against a 3-bet', 'vs-4bet': 'against a 4-bet',
     cbet: 'on the flop after a check', 'vs-cbet': 'on the flop against a bet',
     barrel: 'on the turn after a check', 'vs-barrel': 'on the turn against a bet', probe: 'first to act on the turn',
     mopen: 'opening', 'mvs-open': 'against a raise', 'mvs-jam': 'against an all-in', 'mvs-rejam': 'raising, then facing an all-in',
@@ -138,11 +138,11 @@
     return { baseline: false, sure: top.every((g) => g.sure), reviews: due, waiting, random: RANDOM, rows };
   }
   // How likely a spot is as a random check hand. Flops share the weight the first 25 boards (button against big blind) had,
-  // however many boards there are, and turns are left out, so the progress bars keep measuring the same mix of hands.
+  // however many boards there are, and turns, limps and bigger raises are left out, so the progress bars keep measuring the same mix of hands.
   function checkWeight(spots) {
     const root = (l) => l.reduce((t, s) => t + Math.sqrt(s.prob), 0), flop = spots.filter((s) => s.board && !s.turn);
     const f = flop.length ? root(flop.filter((s) => s.vs === 'BTN' || s.seat === 'BTN')) / root(flop) : 1;
-    return (s) => (s.turn ? 0 : Math.sqrt(s.prob) * (s.board ? f : 1));
+    return (s) => (s.turn || s.more ? 0 : Math.sqrt(s.prob) * (s.board ? f : 1));
   }
   // A queue of {spot, k}: k is r (random check hand), w (chosen spot) or v (a hand you missed, with its hand).
   function queue(spots, sessions, now, rnd, only) {

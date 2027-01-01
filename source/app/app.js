@@ -182,7 +182,7 @@
 
   /* ---------- words ---------- */
   const allIn = (s, a) => a.to >= (s.stack || 100) - 0.1, inPot = (s, p) => s.invested[T.seatsOf(s).indexOf(p)];
-  const RAISE = { open: 'Raise', 'vs-open': '3-bet', 'vs-3bet': '4-bet', 'vs-4bet': '5-bet' };
+  const RAISE = { open: 'Raise', 'vs-limp': 'Raise', 'vs-open': '3-bet', 'vs-big': '3-bet', 'vs-3bet': '4-bet', 'vs-4bet': '5-bet' };
   const faces = (s) => s.sit.startsWith('vs-'); // after the flop: is there a bet to answer?
   function actName(s, a) {
     if (a.kind === 'fold') return ['Fold', ''];
@@ -199,10 +199,11 @@
     return [h[0] + o[0], h[1] + (h[2] === 's' ? o[0] : o[1])];
   }
   function situation(s) {
-    const o = s.stack ? pill(s.vs) : SEAT_NAMES[s.vs]; // eight seats leave less room in the middle
+    const o = s.stack || (s.vs === 'UTG' && !s.board) ? pill(s.vs) : SEAT_NAMES[s.vs]; // long names don't fit in the middle on small phones
     if (s.sit === 'open') return s.seat === 'UTG' ? 'You act first' : 'Folded to you';
     if (s.sit === 'vs-jam' || s.sit === 'vs-rejam') return `${o} all in for ${s.stack} bb`;
-    if (s.sit === 'vs-open') return `${o} raises to ${bb(inPot(s, s.vs))} bb`;
+    if (s.sit === 'vs-limp') return `${o} limps in`;
+    if (s.sit === 'vs-open' || s.sit === 'vs-big') return `${o} raises to ${bb(inPot(s, s.vs))} bb`;
     if (s.sit === 'vs-3bet') return `${o} 3-bets to ${bb(inPot(s, s.vs))} bb`;
     if (s.sit === 'vs-4bet') return `${o} 4-bets to ${bb(inPot(s, s.vs))} bb`;
     return s.sit === 'probe' ? 'You act first' : !faces(s) ? 'Big blind checks to you' : `${o} bets ${bb(s.bet)} bb`;
@@ -227,8 +228,8 @@
       } else {
         const put = s.invested[i];
         if (k === 0 && s.stack) t = `${bb(s.stack - put)} bb left`;
-        else if (k === 0) t = put ? (s.sit === 'open' || s.sit === 'vs-open' ? `Posted ${bb(put)} bb` : `Raised to ${bb(put)} bb`) : '100 bb';
-        else if (p === s.vs) { cls += ' hot'; t = (s.sit === 'vs-jam' || s.sit === 'vs-rejam' ? 'All in ' : s.sit === 'vs-open' ? 'Raise ' : s.sit === 'vs-3bet' ? '3-bet ' : '4-bet ') + bb(put); }
+        else if (k === 0) t = put ? (/^(open|vs-open|vs-big|vs-limp)$/.test(s.sit) ? `Posted ${bb(put)} bb` : `Raised to ${bb(put)} bb`) : '100 bb';
+        else if (p === s.vs) { cls += ' hot'; t = (s.sit === 'vs-jam' || s.sit === 'vs-rejam' ? 'All in ' : s.sit === 'vs-limp' ? 'Limp ' : s.sit === 'vs-open' || s.sit === 'vs-big' ? 'Raise ' : s.sit === 'vs-3bet' ? '3-bet ' : '4-bet ') + bb(put); }
         else if (s.live[i]) { cls += ' in'; t = put ? `Posted ${bb(put)}` : 'To act'; }
       }
       const d = p === 'BTN' ? `<i class="dealer${k > N / 2 ? ' l' : k === N / 2 ? ' b' : ''}" role="img" aria-label="Dealer button">D</i>` : '';
@@ -336,9 +337,9 @@
   const color = (s, k) => { const i = kindIndex(s.actions[k].kind); return COLORS[i + (i === 2 && k === s.actions.length - 1 && s.actions.filter((z) => kindIndex(z.kind) === 2).length > 1 ? 1 : 0)]; };
   // One fact from the solved range: how many hands it plays here, and whether this is one of them.
   function reason(s, e) {
-    const inn = (k) => (s.board && !faces(s) ? s.actions[k].kind !== 'check' : s.actions[k].kind !== 'fold');
+    const free = s.actions[0].kind === 'check', inn = (k) => (free ? s.actions[k].kind !== 'check' : s.actions[k].kind !== 'fold');
     const sum = (x) => s.actions.reduce((t, a, k) => t + (inn(k) ? x(a, k) : 0), 0), all = sum((a) => a.freq), me = sum((a, k) => e[1][k]);
-    const verb = s.board && !faces(s) ? 'bets' : s.sit === 'open' ? 'plays' : 'continues with', some = s.board || s.sit === 'open' || s.sit === 'vs-open' || s.sit === 'vs-jam' ? 'hands' : 'its hands';
+    const verb = s.board && !faces(s) ? 'bets' : free ? 'raises' : s.sit === 'open' ? 'plays' : 'continues with', some = s.board || /^(open|vs-open|vs-big|vs-limp)$/.test(s.sit) || s.sit === 'vs-jam' ? 'hands' : 'its hands';
     return `The solver ${verb} ${pc(all)} of ${some} here, ${me >= 0.9 ? 'and this is one of them' : me <= 0.1 ? 'and this isn’t one of them' : `and this one ${pc(me)} of the time`}.`;
   }
   function practice() {
@@ -397,13 +398,13 @@
   const tabs = () => `<div class="seg" role="group" aria-label="Which hands"><button type="button" id="b-practice" aria-pressed="${board !== 'real'}">Practice</button><button type="button" id="b-real" aria-pressed="${board === 'real'}">Real hands</button></div>`;
   function tabsOn() { for (const b of ['practice', 'real']) $('b-' + b).onclick = () => { board = b; seat = null; told = ''; allBad = false; draw(); $('b-' + b).focus({ preventScroll: true }); }; }
   const LEFT = {
-    limped: 'Someone limped in first', callers: 'Someone had already called the raise', stack: 'The stacks were under 70 or over 150 bb', size: 'The raise was much bigger or smaller than the solved one',
+    limped: 'Two players limped in, or someone raised after a limp', callers: 'Someone had already called the raise', stack: 'The stacks were under 70 or over 150 bb', size: 'The raise was much bigger or smaller than the solved one',
     close: 'The raise size differed, and your play may still have been right', call: 'You limped or called where the solver only raises or folds', table: 'Under 4 players, or someone posted an extra blind', unsure: 'The solver’s own answer isn’t settled for that hand', rare: 'The app hasn’t solved that spot',
   };
   const PLACE = { UTG: 'under the gun', HJ: 'in the hijack', CO: 'in the cutoff', BTN: 'on the button', SB: 'in the small blind', BB: 'in the big blind' };
   function played(it) {
-    const s = byId[it.s], did = s.actions[it.a], word = (a) => (a.kind === 'fold' ? ['Folded', 'folds'] : a.kind === 'call' ? ['Called', 'calls'] : a.to >= 99.9 ? ['Went all in', 'goes all in'] : [{ open: 'Raised', 'vs-open': '3-bet', 'vs-3bet': '4-bet' }[s.sit], { open: 'raises', 'vs-open': '3-bets', 'vs-3bet': '4-bets' }[s.sit]]);
-    const who = s.vs && SEAT_NAMES[s.vs], then = s.sit === 'open' ? (s.seat === 'UTG' ? 'You acted first.' : 'Everyone folded to you.') : `${who} ${{ 'vs-open': 'raised', 'vs-3bet': '3-bet', 'vs-4bet': '4-bet' }[s.sit]}.`;
+    const s = byId[it.s], did = s.actions[it.a], word = (a) => (a.kind === 'fold' ? ['Folded', 'folds'] : a.kind === 'check' ? ['Checked', 'checks'] : a.kind === 'call' ? ['Called', 'calls'] : a.to >= 99.9 ? ['Went all in', 'goes all in'] : [{ open: 'Raised', 'vs-limp': 'Raised', 'vs-open': '3-bet', 'vs-big': '3-bet', 'vs-3bet': '4-bet' }[s.sit], { open: 'raises', 'vs-limp': 'raises', 'vs-open': '3-bets', 'vs-big': '3-bets', 'vs-3bet': '4-bets' }[s.sit]]);
+    const who = s.vs && SEAT_NAMES[s.vs], then = s.sit === 'open' ? (s.seat === 'UTG' ? 'You acted first.' : 'Everyone folded to you.') : `${who} ${{ 'vs-limp': 'limped in', 'vs-open': 'raised', 'vs-big': `raised to ${bb(s.vs ? inPot(s, s.vs) : 0)} bb`, 'vs-3bet': '3-bet', 'vs-4bet': '4-bet' }[s.sit]}.`;
     return `<li><button type="button" class="go" data-g="${esc(it.g)}"><div class="pair">${cardsOf(it.x).sort((a, b) => 'AKQJT98765432'.indexOf(a[0]) - 'AKQJT98765432'.indexOf(b[0])).map(card).join('')}</div><div><b>${word(did)[0]} ${PLACE[s.seat]}</b><span>${then} The solver ${it.often > 0.97 ? 'always ' : ''}${word(s.actions[it.main])[1]}${it.often > 0.97 ? '' : ` ${pc(it.often)} of the time`}.</span></div><strong class="bad">${it.l.toFixed(2)}</strong></button></li>`;
   }
   function span(a, b) {
@@ -440,9 +441,10 @@
         } catch { broken++; }
       }
       const r = H.add(real, hands, every), other = (out.tournament || 0) + (out.game || 0);
-      if (r.n) { real = r.kept; write('pt.real', real); }
+      if (r.n || r.newer) { real = r.kept; write('pt.real', real); }
       told = [
-        r.n ? `${r.n} hand${r.n > 1 ? 's' : ''} added.` : hands.length ? 'You already have all of these hands.' : broken ? 'That file couldn’t be opened. Pick the .zip or .txt file from PokerCraft.' : other ? '' : 'There are no GGPoker hands in that file. Pick the .zip or .txt file from PokerCraft.',
+        r.n ? `${r.n} hand${r.n > 1 ? 's' : ''} added.` : r.newer ? '' : hands.length ? 'You already have all of these hands.' : broken ? 'That file couldn’t be opened. Pick the .zip or .txt file from PokerCraft.' : other ? '' : 'There are no GGPoker hands in that file. Pick the .zip or .txt file from PokerCraft.',
+        r.newer ? `${r.newer} of the hands you already had ${r.newer > 1 ? 'were' : 'was'} checked again, with more spots solved.` : '',
         other ? `${other} tournament or other hand${other > 1 ? 's' : ''} left out, because the app only covers cash Hold’em.` : '',
         r.n && refused.has('pt.real') ? 'This phone has no room to keep them, so they’ll be gone when you close the app.' : '',
       ].filter(Boolean).join(' ');
@@ -515,8 +517,8 @@
 
   async function boot() {
     try {
-      const [pre, flops, turns, mtt] = await Promise.all(['preflop', 'flops', 'turns', 'mtt'].map((x) => getJSON(`data/${x}.json`)));
-      every = [...pre.spots, ...flops.spots, ...turns.spots, ...mtt.spots];
+      const [pre, more, flops, turns, mtt] = await Promise.all(['preflop', 'more', 'flops', 'turns', 'mtt'].map((x) => getJSON(`data/${x}.json`)));
+      every = [...pre.spots, ...more.spots, ...flops.spots, ...turns.spots, ...mtt.spots];
       about = { solver: pre.solver, game: pre.game, flops: new Set(flops.spots.map((s) => s.board)).size };
       byId = Object.fromEntries(every.map((s) => [s.id, s]));
       sessions = read('pt.sessions', []);

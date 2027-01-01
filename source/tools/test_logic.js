@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('assert');require('../dist/logic.js');const T=globalThis.T,D=__dirname+'/../dist/data/';
-const pre=JSON.parse(fs.readFileSync(D+'preflop.json')).spots,fl=JSON.parse(fs.readFileSync(D+'flops.json')).spots,tu=JSON.parse(fs.readFileSync(D+'turns.json')).spots,spots=[...pre,...fl,...tu];
+const pre=JSON.parse(fs.readFileSync(D+'preflop.json')).spots,fl=JSON.parse(fs.readFileSync(D+'flops.json')).spots,tu=JSON.parse(fs.readFileSync(D+'turns.json')).spots,mo=JSON.parse(fs.readFileSync(D+'more.json')).spots,spots=[...pre,...mo,...fl,...tu];
 const key=s=>{const o=s.seat==='BB'?s.vs:s.seat;return s.turn?`turn-${o}-${s.board.slice(0,6)}`:'flop-'+(o==='BTN'?'':o+'-')+s.board},files={};const hands=s=>s.hands||(s.hands=(files[key(s)]||=JSON.parse(fs.readFileSync(D+key(s)+'.json'))).find(x=>x.id===s.id).hands);
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 // data: every hand has one number per action, frequencies add to 1, and what the solver mostly plays is (nearly) the best EV

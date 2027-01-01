@@ -2,7 +2,7 @@
 (function (root) {
   const T = root.T;
   const RANKS = 'AKQJT98765432', BY_BEHIND = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'UTG']; // seat for each number of players left to act before the flop
-  const MIN_STACK = 70, MAX_STACK = 150, MIN_PLAYERS = 4, MAX_OPEN = 3.5, NEAR = [0.65, 1.4]; // what still counts as the same spot as a 100 bb solution
+  const MIN_STACK = 70, MAX_STACK = 150, MIN_PLAYERS = 4, MAX_OPEN = 3.5, MAX_BIG = 5, NEAR = [0.65, 1.4]; // what still counts as the same spot as a 100 bb solution
   const MONEY = '[$¥€]?([\\d,.]+)', re = (s) => new RegExp(s.replace(/\$\$/g, MONEY)), num = (s) => Number(s.replace(/[^0-9.]/g, ''));
   const HEAD = /^Poker Hand #(\w+): (.*) - (\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d)/;
   const SEAT = re('^Seat (\\d+): (.+?) \\($$ in chips'), POST = re('^(.+?): posts (?:the )?(.+?) $$'), ACT = re('^(.+?): (folds|checks|calls|bets|raises)(?: $$)?(?: to $$)?');
@@ -49,19 +49,22 @@
   // Every decision you made before the flop: either an item priced against the solver, or a reason it can't be.
   function decisions(h, byId) {
     const me = h.players.find((p) => p.name === 'Hero'), seat = Object.fromEntries(h.players.map((p) => [p.name, p])), res = [], raises = [], gone = new Set();
-    let callers = 0;
+    let callers = 0, limped = null;
     const skip = (why) => res.push({ why });
     for (const a of h.acts) {
-      if (a.name === 'Hero' && a.kind !== 'check') {
+      const limper = !raises.length && callers === 1 && limped; // one player in for the big blind, and no raise
+      if (a.name === 'Hero' && (a.kind !== 'check' || limper)) {
         const last = raises[raises.length - 1], first = raises[0];
-        const live = h.players.filter((p) => p !== me && !gone.has(p.name)), eff = Math.min(me.stack, last ? seat[last.name].stack : Math.max(...live.map((p) => p.stack)));
-        const id = !raises.length ? 'open-' + me.seat : raises.length === 1 ? `vs-open-${me.seat}-${seat[last.name].seat}` : `vs-${raises.length + 1}bet-${me.seat}-${seat[last.name].seat}`;
+        const live = h.players.filter((p) => p !== me && !gone.has(p.name)), eff = Math.min(me.stack, last || limper ? seat[last ? last.name : limped].stack : Math.max(...live.map((p) => p.stack)));
+        const big = raises.length === 1 && last.to > 2.75 && ['-3', '-4'].map((z) => byId[`vs-big-${me.seat}-${seat[last.name].seat}${z}`]).filter(Boolean).sort((x, y) => Math.abs(x.size - last.to) - Math.abs(y.size - last.to))[0];
+        const id = limper ? `vs-limp-${me.seat}-${seat[limped].seat}` : big ? big.id : !raises.length ? 'open-' + me.seat : raises.length === 1 ? `vs-open-${me.seat}-${seat[last.name].seat}` : `vs-${raises.length + 1}bet-${me.seat}-${seat[last.name].seat}`;
         const s = byId[id], mineBefore = raises.length > 1 ? raises[raises.length - 2].name === 'Hero' : true;
         if (h.odd || h.players.length < MIN_PLAYERS || h.players.length > 6) skip('table');
-        else if (callers) skip(raises.length ? 'callers' : 'limped');
+        else if (limped && !limper) skip('limped');
+        else if (callers && !limper) skip('callers');
         else if (eff < MIN_STACK || eff > MAX_STACK) skip('stack');
         else if (!mineBefore || !s || !s.hands) skip('rare');
-        else if (first && first.to > MAX_OPEN + 0.01) skip('size');
+        else if (first && first.to > (big ? MAX_BIG : MAX_OPEN) + 0.01) skip('size');
         else {
           const solved = last ? s.invested[T.SEATS.indexOf(seat[last.name].seat)] : 0, ratio = last ? last.to / solved : 1;
           const k = s.actions.findIndex((x) => T.kindIndex(x.kind) === T.kindIndex(a.kind)), e = s.hands[h.hand];
@@ -79,7 +82,7 @@
       }
       if (a.kind === 'fold') gone.add(a.name);
       if (a.kind === 'raise') { raises.push(a); callers = 0; }
-      if (a.kind === 'call') callers++;
+      if (a.kind === 'call') { callers++; if (!raises.length) limped = a.name; }
 
     }
     return res;
@@ -88,11 +91,17 @@
   const pack = (h, byId) => [h.t.toString(36), ...decisions(h, byId).map((d) => d.why || [d.s, d.a, h.cards.join('')].join(':'))].join(' ');
   const PACKED = /^[0-9a-z]{6,9}( ([a-z]{3,12}|[\w-]+:\d:([2-9TJQKA][shdc]){2}))*$/;
   // Adds hands to the ones already kept, by GGPoker's own hand number, so the same file twice changes nothing.
+  // A kept hand is read again too (newer), since the app may have solved more spots since it was added.
   function add(kept, hands, spots) {
     const byId = index(spots), out = { ...kept };
-    let n = 0;
-    for (const h of hands) if (!out[h.id]) { out[h.id] = pack(h, byId); n++; }
-    return { kept: out, n };
+    let n = 0, newer = 0;
+    for (const h of hands) {
+      const old = out[h.id];
+      const now = pack(h, byId);
+      if (!old) n++; else if (now !== old) newer++;
+      out[h.id] = now;
+    }
+    return { kept: out, n, newer };
   }
   const index = (spots) => Object.fromEntries(spots.map((s) => [s.id, s]));
   const clean = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => /^\w{4,24}$/.test(k) && typeof v === 'string' && v.length < 200 && PACKED.test(v)));

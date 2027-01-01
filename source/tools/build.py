@@ -16,6 +16,19 @@ def flag(hands):
     return n
 P=json.load(open(A+'data/preflop.json')); c=[(flag(s['hands']),len(s['hands'])) for s in P['spots']]
 json.dump(P,open(D+'data/preflop.json','w'),separators=(",",":")); print('preflop hands held back',sum(x for x,_ in c),'of',sum(y for _,y in c),'fewest left in a spot',min(y-x for x,y in c))
+# Limped pots and bigger raises: new ids and groups, so nothing saved changes. "more" keeps them out of the random check hands.
+# How often: a player limps in about 8% of the time it is folded to them, and about 1 raise in 3 is near 3 bb and 1 in 10 near 4 bb (typical small-stakes tables).
+LIMPS,SIZES=.08,{3:.33,4:.1}; more=[]
+for z,share in SIZES.items():
+    for s in json.load(open(A+f'data/open{z}.json'))['spots']:
+        o=s['vs']; big=pre[f"vs-open-{s['seat']}-{o}"]
+        s.update(id=f"vs-big-{s['seat']}-{o}-{z}",sit='vs-big',size=z,prob=round(big['prob']*share,6)); more.append(s)
+for o in('UTG','HJ','CO','BTN','SB'):
+    L=json.load(open(A+f'data/limp-{o}.json'))['spots']; first=max(s['prob'] for s in L)   # the next player always acts after a limp
+    for s in L: s['prob']=round(pre['open-'+o]['prob']*LIMPS*s['prob']/first,6); more.append(s)
+for s in more:
+    s.pop('alt',None); s['more']=1; held=flag(s['hands']); print(s['id'],s['prob'],len(s['hands'])-held,'hands,',held,'held back'); assert len(s['hands'])-held>=60
+json.dump({"spots":more},open(D+'data/more.json','w'),separators=(",",":"))
 files=sorted(glob.glob(A+'data/flop-*.json')); spots=[]
 boards={}
 for f in files: k=json.load(open(f)).get('vs','BTN'); boards[k]=boards.get(k,0)+1

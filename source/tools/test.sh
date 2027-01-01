@@ -13,3 +13,4 @@ node tools/backup_test.js
 node tools/leaks_test.js
 node tools/hands_test.js
 node tools/tour_test.js
+node tools/more_test.js

@@ -50,7 +50,7 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 
 **Preflop** (settings in `tools/gt.py`)
 - 6 players, 100 bb each, blinds 0.5 and 1, no ante.
-- Opens to 2.5 bb, or 3 bb from the small blind. No limping.
+- Opens to 2.5 bb, or 3 bb from the small blind. No limping in this game (limps are solved separately, below).
 - 3-bets are 3x in position and 4x out of position. 4-bets are 2.3x and 2.4x. At most 4 raises.
 - The hijack and cutoff can only raise or fold against an open. This was done to keep the solve manageable.
 - 450 iterations, with a remaining gap of 0.028 bb in total.
@@ -60,6 +60,11 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 - Big blind calling one raise: 25 boards against the button, and 12 each against the cutoff, hijack and under the gun. The boards are in `tools/flops_bb.py`.
 - Turns: 24 of those flops (6 per raiser) with four turn cards each, in `tools/turns.py`. Lines: the raiser is checked to after a called flop bet (`barrel`), the big blind faces that second bet (`vs-barrel`), and the big blind acts first after both checked the flop (`probe`). Solved to 0.2% of the pot, because the big blind's rare raises need it. The turn line follows whichever flop bet size the solver prefers.
 - To test how settled an answer is, restart the solver first. Solving the same spot again carries on from the last solution and flatters the comparison.
+- Limped pots and bigger raises (`tools/extra.py`, `tools/limps.py`, `app/data/open3.json`, `open4.json`, `limp-<seat>.json`; built into `data/more.json`): 43 more spots before the flop, in their own groups (`vs-big`, `vs-limp`) with new ids, so saved results are untouched. They carry `more: 1`, which keeps them out of the random check hands, so the progress bars measure the same mix as before.
+  - Bigger raises: the same game with every raise at 3 bb, then at 4 bb. Only the answers to the raise are used.
+  - Limps: one player limps and the seats behind act. The limper's hands are an assumption, about a fifth of all hands: pairs 77 to 22, most suited aces, kings and connectors, and weaker offsuit high cards (`LIMP` in `limps.py`). After limping, that player plays as well as possible. The small blind's limping hands are the solver's own. Raises over a limp are to 4 bb, or 5 bb from the blinds (3.5 bb against the small blind).
+  - How often they come up (8% limps, a third of raises near 3 bb, a tenth near 4 bb) is an estimate used for the leak costs, in `tools/build.py`.
+  - Limping behind with four players in is the least certain value, since the solver can only estimate pots with that many players.
 - Tournaments (`tools/mtt.py`, `app/data/mtt-<stack>.json`): eight players, equal stacks of 10, 15, 20 and 25 bb, 0.125 bb ante each, no rake, chips only (no payout pressure). All in or fold at 10 bb. Deeper, a raise to 2 bb (small blind 2.5) or all in; re-raises are all in; only the big blind calls a small raise; no limping. Brendan agreed the table setup. Spots have a `stack`, ids start with `m<stack>-`, and `invested` leaves out the ante.
 - A session is all cash or all tournament (`isTour` in `app/logic.js`). Progress, plan, repeats and Leaks use one game at a time; the streak and backup use both. `pt.mode` remembers the switch, and the open tournament session is in `pt.current.m`.
 - Values assume the player follows each action up as well as possible (`/api/exploit` in GTOpen, which its own practice mode uses). Until 30 December 2026 they came from `/api/node`, which assumes the solver's own follow-up. That is untrained after plays it never makes, so some flop mistakes looked several bb too expensive. Results saved before then keep their old costs.
@@ -75,7 +80,8 @@ Solver: [GTOpen](https://github.com/MatthewPDingle/GTOpen) v1.130.1, commit `a39
 
 **How far to trust it**
 - GTOpen estimates preflop hand values after the flop instead of solving every street, so close preflop decisions really are close.
-- One river spot with a known answer was checked by hand and matched. No comparison with a second solver has been done.
+- One river spot with a known answer was checked by hand and matched.
+- Checked against other solvers on 1 January 2027. Pokalab (pokalab.com/tools/preflop-charts, same GGPoker rake rule and raise sizes, cap 8 bb) and the app agree within 3 points on how often each seat raises first and how often the big blind folds to each seat. GTO Preflop (gtopreflop.com/posts/big-blind-defense) names 24 big blind hands against a button raise: none of its preferred plays would be marked wrong here, and the values it gives are within about 0.07 bb. The limp and 3 and 4 bb raise answers, other spots hand by hand, and play after the flop have not been compared.
 - 738 of 5,536 preflop hands are shown in the range grid but never dealt, because the solver's frequencies and values disagreed there or the hand almost never gets that far. `tools/build.py` flags them.
 
 ## 6. Source layout
@@ -164,6 +170,7 @@ Needed if the stakes, rake, stack size or bet sizes change.
    python3 flops_bb.py ../flops_new   # 61 flops, about an hour, up to 2 GB; copy them to app/data after
    python3 turns.py ../turns_new     # 24 flops with turns, about 45 minutes; copy them too
    python3 mtt.py ../mtt_new 10 15 20 25   # tournaments, about 6 minutes; needs only the running server, copy them too
+   python3 extra.py 3; python3 extra.py 4; python3 limps.py 1800 SB BTN CO HJ UTG   # bigger raises and limps, about 30 minutes, written to app/data
    ```
 5. Build, test and release as above.
 
@@ -177,7 +184,7 @@ Needed if the stakes, rake, stack size or bet sizes change.
 - **iPhone testing is light.** The automated tests run in Chromium, not Safari.
 - **The hijack and cutoff never call an open**, because of how the game was solved.
 - **Rake is second-hand** and leaves out the jackpot fee.
-- **Tables with fewer players**, other stack sizes, limped pots and pots with three or more players aren't covered.
+- **Tables with fewer players**, other stack sizes, two or more limpers, play after a limp, and pots with three or more players aren't covered.
 
 ## 11. What could come next
 
@@ -186,7 +193,6 @@ Nothing here has been started, and the order is a suggestion.
 1. Tournament hands. None are in the app.
 2. More postflop spots: turns, rivers, 3-bet pots and other seats.
 3. GGPoker hand history upload. The old app's `analyse.js` at commit `80bb55d` already reads those files and could be reused.
-4. A comparison of some answers with a second solver.
 5. Syncing or backing up results.
 
 ## 12. Credits and licences
